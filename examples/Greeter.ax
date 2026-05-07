@@ -1,0 +1,5 @@
+module Greeter
+
+fn greeting(name: String) -> String {
+    ret "Hello, " + name
+}

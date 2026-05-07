@@ -1,0 +1,15 @@
+for (i in [0..3]) {
+    IO.Out.printLn(i)
+}
+
+for (i in [0...3]) {
+    IO.Out.printLn(i)
+}
+
+for (i in [0..6::2]) {
+    IO.Out.printLn(i)
+}
+
+for (i in [5...1::-2]) {
+    IO.Out.printLn(i)
+}

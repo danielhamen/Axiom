@@ -1,0 +1,6 @@
+module IO
+
+// IO is a compiler-provided standard-library facade.
+// Calls such as IO.Out.printLn(value) lower directly to Axiom-IC bytecode
+// operations. The module file exists so `use <IO>` can resolve like any
+// other source module.

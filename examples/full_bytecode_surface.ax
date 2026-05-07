@@ -1,0 +1,86 @@
+use <arithmetic>
+use <comparison>
+use <control_flow>
+use <exception>
+use <function>
+use <interface>
+use <io>
+use <list>
+use <map>
+use <matrix>
+use <memory>
+use <set>
+use <struct>
+use <type>
+use <vector>
+
+interface Named {
+    fn name(): str
+}
+
+struct Point implements Named {
+    public x: int = 0
+    public y: int = 0
+
+    fn name(): str {
+        ret "Point"
+    }
+}
+
+let p: Point = Point(3, 4)
+System.out.printLn(p.x)
+p.y = 8
+System.out.printLn(p.y)
+
+let values: List<int> = [1, 2, 3]
+values[1] = 5
+System.out.printLn(values[1])
+
+let names: Map<str, int> = {"answer": 42}
+names["answer"] = 43
+System.out.printLn(names["answer"])
+
+let seen: Set<int> = set {1, 2, 2}
+System.out.printLn(setHas(seen, 2))
+
+let direction: Vector = vec [1.0, 2.0, 3.0]
+direction[0] = 4.0
+System.out.printLn(direction[0])
+
+let matrix: Matrix = mat [[1.0, 2.0], [3.0, 4.0]]
+System.out.printLn(matRows(matrix))
+
+if (names["answer"] > 40) {
+    System.out.printLn("large")
+} else {
+    System.out.printLn("small")
+}
+
+let i: int = 0
+while (i < 3) {
+    i += 1
+    if (i == 2) {
+        continue
+    }
+    System.out.printLn(i)
+}
+
+for (n in [0..2]) {
+    if (n == 1) {
+        continue
+    }
+    System.out.printLn(n)
+}
+
+try {
+    throw errorNew("ExampleError", "boom")
+} catch (err) {
+    System.out.printLn(errorType(err))
+    System.out.printLn(errorMessage(err))
+} finally {
+    System.out.printLn("finally")
+}
+
+goto finished
+System.out.printLn("skipped")
+label finished

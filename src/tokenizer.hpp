@@ -1,0 +1,126 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace axiom {
+
+struct SourceLocation {
+    std::size_t offset = 0;
+    std::size_t line = 1;
+    std::size_t column = 1;
+};
+
+struct SourceRange {
+    SourceLocation start{};
+    SourceLocation end{};
+};
+
+enum class TokenKind : std::uint16_t {
+    EndOfFile,
+    Invalid,
+    Newline,
+
+    Identifier,
+    Integer,
+    Float,
+    String,
+
+    KeywordUse,
+    KeywordModule,
+    KeywordNamespace,
+    KeywordLet,
+    KeywordImm,
+    KeywordStatic,
+    KeywordFn,
+    KeywordRet,
+    KeywordStruct,
+    KeywordFor,
+    KeywordIn,
+    KeywordIf,
+    KeywordElse,
+    KeywordWhile,
+    KeywordBreak,
+    KeywordContinue,
+    KeywordTrue,
+    KeywordFalse,
+    KeywordNull,
+    KeywordInterface,
+    KeywordImplements,
+    KeywordExtends,
+    KeywordTry,
+    KeywordCatch,
+    KeywordFinally,
+    KeywordThrow,
+    KeywordPublic,
+    KeywordPrivate,
+    KeywordProtected,
+    KeywordGoto,
+    KeywordLabel,
+
+    LeftParen,
+    RightParen,
+    LeftBrace,
+    RightBrace,
+    LeftBracket,
+    RightBracket,
+    LeftAngle,
+    RightAngle,
+
+    Comma,
+    Colon,
+    Semicolon,
+    Dot,
+    Range,
+    InclusiveRange,
+    DoubleColon,
+    Arrow,
+
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    Backslash,
+    Percent,
+    Bang,
+    Question,
+    Equal,
+    PlusEqual,
+    MinusEqual,
+    StarEqual,
+    SlashEqual,
+    PercentEqual,
+    EqualEqual,
+    BangEqual,
+    LessEqual,
+    GreaterEqual,
+    AndAnd,
+    OrOr,
+    Amp,
+    Pipe,
+    Caret,
+};
+
+struct Token {
+    TokenKind kind = TokenKind::Invalid;
+    std::string lexeme;
+    SourceRange range{};
+};
+
+struct TokenizeDiagnostic {
+    std::string message;
+    SourceRange range{};
+};
+
+struct TokenizeResult {
+    std::vector<Token> tokens;
+    std::vector<TokenizeDiagnostic> diagnostics;
+};
+
+std::string_view token_kind_name(TokenKind kind);
+TokenizeResult tokenize(std::string_view source);
+
+} // namespace axiom

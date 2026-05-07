@@ -1,0 +1,16 @@
+fn round(x: Float = 3.0) -> Float {
+    ret x
+}
+
+fn round(x: Float) -> Float {
+    ret x + 1.0
+}
+
+fn mix(x: Float, *, y: Float, z: Float = 3.0) -> Float {
+    ret x + y + z
+}
+
+IO.Out.printLn(round())
+IO.Out.printLn(round(4.5))
+IO.Out.printLn(mix(1.0, y: 2.0))
+IO.Out.printLn(mix(1.0, y: 2.0, z: 4.0))

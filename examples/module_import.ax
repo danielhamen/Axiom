@@ -1,0 +1,3 @@
+use <Greeter>
+
+IO.Out.printLn(greeting("Axiom"))

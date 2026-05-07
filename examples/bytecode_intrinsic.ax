@@ -1,0 +1,9 @@
+use <math>
+use <io>
+
+fn cos(value: float): float {
+    ret bytecode("COS", value)
+}
+
+let x: float = cos(0.0)
+System.out.printLn(x)

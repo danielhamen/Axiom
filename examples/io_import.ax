@@ -1,0 +1,3 @@
+use <IO>
+
+IO.Out.printLn("IO import")

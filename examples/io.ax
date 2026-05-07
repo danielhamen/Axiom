@@ -1,0 +1,5 @@
+IO.Out.print("Axiom ")
+IO.Out.printLn("IO")
+
+let exists: Bool = IO.In.fileExists("main.ax")
+IO.Out.printLn(exists)

@@ -1,0 +1,17 @@
+use <math>
+
+fn cos(x: float): float {
+    ret bytecode("COS", x)
+}
+
+fn sin(x: float): float {
+    ret bytecode("SIN", x)
+}
+
+fn tan(x: float): float {
+    ret bytecode("TAN", x)
+}
+
+fn round(x: float = 3): float {
+    ret bytecode("ROUND", x)
+}

@@ -1,0 +1,38 @@
+struct Point {
+    x: Int
+    y: Int
+
+    fn move(dx: Int, dy: Int) -> Point {
+        self.x += dx
+        self.y += dy
+        ret self
+    }
+
+    static fn origin() -> Point {
+        ret Point(0, 0)
+    }
+}
+
+namespace Geometry {
+    let caption: String = "point"
+
+    fn unit() -> Point {
+        ret Point(1, 1)
+    }
+
+    namespace Format {
+        fn name() -> String {
+            ret "Geometry.Point"
+        }
+    }
+}
+
+let p = Point.origin()
+p = p.move(2, 3)
+IO.Out.printLn(p.x)
+IO.Out.printLn(p.y)
+
+let q = Geometry.unit()
+IO.Out.printLn(q.x)
+IO.Out.printLn(Geometry.caption)
+IO.Out.printLn(Geometry.Format.name())

@@ -1,0 +1,21 @@
+use <math>
+use <arithmetic>
+
+let x: Int = 5
+imm y: Int = 10
+
+fn main() {
+    ret 3.5;
+}
+
+struct Point {
+    x: Int
+    y: Int
+}
+
+for (i in [0..5]) {
+    System.out.printLn(round());
+}
+
+main();
+main()
