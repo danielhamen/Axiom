@@ -1,0 +1,37 @@
+module ExportedSurface
+
+typealias Label = String
+
+interface Named {
+    fn name() -> Label
+}
+
+struct Widget implements Named {
+    title: Label
+
+    @method
+    fn name() -> Label {
+        ret self.title
+    }
+
+    @staticmethod
+    fn make(title: Label) -> Widget {
+        ret Widget(title)
+    }
+}
+
+namespace Tools {
+    let suffix: Label = "!"
+
+    fn upper(value: Label) -> Label {
+        ret value.toUpperCase()
+    }
+}
+
+imm defaultTitle: Label = "widget"
+
+export Label
+export Named
+export Widget
+export Tools
+export defaultTitle

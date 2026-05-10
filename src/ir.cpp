@@ -44,6 +44,14 @@ std::string render_ir_module(const IrModule& module) {
             out << "\n";
         }
     }
+    if (!module.exports.empty()) {
+        if (!module.functions.empty()) {
+            out << "\n";
+        }
+        for (const std::string& symbol : module.exports) {
+            out << ".export " << symbol << "\n";
+        }
+    }
     return out.str();
 }
 

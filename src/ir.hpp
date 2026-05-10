@@ -1,5 +1,7 @@
 #pragma once
 
+#include "tokenizer.hpp"
+
 #include <set>
 #include <string>
 #include <vector>
@@ -10,6 +12,8 @@ struct IrInstruction {
     std::string label;
     std::string opcode;
     std::vector<std::string> operands;
+    SourceRange source_range{};
+    bool has_source_range = false;
 };
 
 struct IrFunction {
@@ -22,6 +26,7 @@ struct IrModule {
     std::string module_name;
     std::set<std::string> imports;
     std::set<std::string> module_imports;
+    std::set<std::string> exports;
     std::vector<IrFunction> functions;
 };
 

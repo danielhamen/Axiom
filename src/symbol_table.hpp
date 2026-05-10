@@ -15,6 +15,7 @@ enum class SymbolKind {
     Struct,
     Interface,
     Namespace,
+    TypeAlias,
 };
 
 struct ParameterSymbol {
@@ -37,6 +38,9 @@ struct Symbol {
     Type type = Type::unknown();
     bool immutable = false;
     bool static_method = false;
+    bool property_method = false;
+    bool escaping = false;
+    bool exported = false;
     std::vector<ParameterSymbol> parameters;
     std::vector<StructFieldSymbol> fields;
 };

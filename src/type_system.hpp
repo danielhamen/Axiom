@@ -13,6 +13,7 @@ enum class TypeKind {
     Any,
     Integer,
     Float,
+    Number,
     Boolean,
     String,
     Null,

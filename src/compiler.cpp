@@ -167,10 +167,282 @@ const ModuleDeclaration* find_module_declaration(const Program& program) {
 
 bool include_imported_declaration(const Statement& statement) {
     return dynamic_cast<const UseDeclaration*>(&statement) != nullptr ||
+           dynamic_cast<const TypeAliasDeclaration*>(&statement) != nullptr ||
+           dynamic_cast<const VariableDeclaration*>(&statement) != nullptr ||
            dynamic_cast<const FunctionDeclaration*>(&statement) != nullptr ||
            dynamic_cast<const StructDeclaration*>(&statement) != nullptr ||
            dynamic_cast<const InterfaceDeclaration*>(&statement) != nullptr ||
            dynamic_cast<const NamespaceDeclaration*>(&statement) != nullptr;
+}
+
+std::string exportable_name(const Statement& statement) {
+    if (auto* alias = dynamic_cast<const TypeAliasDeclaration*>(&statement)) {
+        return alias->name;
+    }
+    if (auto* fn = dynamic_cast<const FunctionDeclaration*>(&statement)) {
+        return fn->name;
+    }
+    if (auto* st = dynamic_cast<const StructDeclaration*>(&statement)) {
+        return st->name;
+    }
+    if (auto* iface = dynamic_cast<const InterfaceDeclaration*>(&statement)) {
+        return iface->name;
+    }
+    if (auto* ns = dynamic_cast<const NamespaceDeclaration*>(&statement)) {
+        return ns->name;
+    }
+    if (auto* var = dynamic_cast<const VariableDeclaration*>(&statement)) {
+        return var->name;
+    }
+    return "";
+}
+
+std::unordered_set<std::string> explicit_exports(const Program& program) {
+    std::unordered_set<std::string> exports;
+    for (const auto& declaration : program.declarations) {
+        if (auto* exported = dynamic_cast<ExportDeclaration*>(declaration.get())) {
+            exports.insert(exported->symbol);
+        }
+    }
+    return exports;
+}
+
+bool declaration_is_exported(const Statement& statement, const std::unordered_set<std::string>& exports) {
+    const std::string name = exportable_name(statement);
+    return !name.empty() && exports.contains(name);
+}
+
+void stamp_expression(Expression* expression, const std::string& file);
+void stamp_statement(Statement* statement, const std::string& file);
+
+void stamp_range(SourceRange& range, const std::string& file) {
+    range.file = file;
+}
+
+void stamp_type_ref(TypeRef& type, const std::string& file) {
+    stamp_range(type.range, file);
+    for (TypeRef& argument : type.generic_arguments) {
+        stamp_type_ref(argument, file);
+    }
+}
+
+void stamp_decorators(std::vector<Decorator>& decorators, const std::string& file) {
+    for (Decorator& decorator : decorators) {
+        stamp_range(decorator.range, file);
+    }
+}
+
+void stamp_parameter(Parameter& parameter, const std::string& file) {
+    stamp_range(parameter.range, file);
+    if (parameter.type.has_value()) {
+        stamp_type_ref(*parameter.type, file);
+    }
+    stamp_expression(parameter.default_value.get(), file);
+}
+
+void stamp_function(FunctionDeclaration& fn, const std::string& file) {
+    stamp_range(fn.range, file);
+    stamp_decorators(fn.decorators, file);
+    for (Parameter& parameter : fn.parameters) {
+        stamp_parameter(parameter, file);
+    }
+    if (fn.return_type.has_value()) {
+        stamp_type_ref(*fn.return_type, file);
+    }
+    stamp_statement(fn.body.get(), file);
+}
+
+void stamp_struct_method(StructMethod& method, const std::string& file) {
+    stamp_range(method.range, file);
+    if (method.function) {
+        stamp_function(*method.function, file);
+    }
+}
+
+void stamp_interface_method(InterfaceMethod& method, const std::string& file) {
+    stamp_range(method.range, file);
+    for (Parameter& parameter : method.parameters) {
+        stamp_parameter(parameter, file);
+    }
+    if (method.return_type.has_value()) {
+        stamp_type_ref(*method.return_type, file);
+    }
+}
+
+void stamp_statement(Statement* statement, const std::string& file) {
+    if (statement == nullptr) {
+        return;
+    }
+    stamp_range(statement->range, file);
+
+    if (auto* alias = dynamic_cast<TypeAliasDeclaration*>(statement)) {
+        stamp_decorators(alias->decorators, file);
+        stamp_type_ref(alias->target, file);
+    } else if (auto* ns = dynamic_cast<NamespaceDeclaration*>(statement)) {
+        stamp_decorators(ns->decorators, file);
+        for (auto& declaration : ns->declarations) {
+            stamp_statement(declaration.get(), file);
+        }
+    } else if (auto* variable = dynamic_cast<VariableDeclaration*>(statement)) {
+        stamp_decorators(variable->decorators, file);
+        if (variable->type.has_value()) {
+            stamp_type_ref(*variable->type, file);
+        }
+        stamp_expression(variable->initializer.get(), file);
+    } else if (auto* fn = dynamic_cast<FunctionDeclaration*>(statement)) {
+        stamp_function(*fn, file);
+    } else if (auto* st = dynamic_cast<StructDeclaration*>(statement)) {
+        stamp_decorators(st->decorators, file);
+        if (st->parent.has_value()) {
+            stamp_type_ref(*st->parent, file);
+        }
+        for (TypeRef& interface : st->interfaces) {
+            stamp_type_ref(interface, file);
+        }
+        for (auto& field : st->fields) {
+            stamp_range(field->range, file);
+            if (field->type.has_value()) {
+                stamp_type_ref(*field->type, file);
+            }
+            stamp_expression(field->default_value.get(), file);
+        }
+        for (auto& method : st->methods) {
+            stamp_struct_method(*method, file);
+        }
+    } else if (auto* iface = dynamic_cast<InterfaceDeclaration*>(statement)) {
+        stamp_decorators(iface->decorators, file);
+        for (auto& method : iface->methods) {
+            stamp_interface_method(*method, file);
+        }
+    } else if (auto* block = dynamic_cast<BlockStatement*>(statement)) {
+        for (auto& child : block->statements) {
+            stamp_statement(child.get(), file);
+        }
+    } else if (auto* ret = dynamic_cast<ReturnStatement*>(statement)) {
+        stamp_expression(ret->value.get(), file);
+    } else if (auto* loop = dynamic_cast<ForInStatement*>(statement)) {
+        stamp_expression(loop->iterable.get(), file);
+        stamp_statement(loop->body.get(), file);
+        stamp_statement(loop->else_branch.get(), file);
+    } else if (auto* branch = dynamic_cast<IfStatement*>(statement)) {
+        stamp_expression(branch->condition.get(), file);
+        stamp_statement(branch->then_branch.get(), file);
+        stamp_statement(branch->else_branch.get(), file);
+    } else if (auto* loop = dynamic_cast<WhileStatement*>(statement)) {
+        stamp_expression(loop->condition.get(), file);
+        stamp_statement(loop->body.get(), file);
+        stamp_statement(loop->else_branch.get(), file);
+    } else if (auto* loop = dynamic_cast<DoWhileStatement*>(statement)) {
+        stamp_statement(loop->body.get(), file);
+        stamp_expression(loop->condition.get(), file);
+        stamp_statement(loop->else_branch.get(), file);
+    } else if (auto* thrown = dynamic_cast<ThrowStatement*>(statement)) {
+        stamp_expression(thrown->value.get(), file);
+    } else if (auto* handled = dynamic_cast<TryStatement*>(statement)) {
+        stamp_statement(handled->body.get(), file);
+        stamp_statement(handled->catch_body.get(), file);
+        stamp_statement(handled->finally_body.get(), file);
+    } else if (auto* expr = dynamic_cast<ExpressionStatement*>(statement)) {
+        stamp_expression(expr->expression.get(), file);
+    }
+}
+
+void stamp_expression(Expression* expression, const std::string& file) {
+    if (expression == nullptr) {
+        return;
+    }
+    stamp_range(expression->range, file);
+
+    if (auto* unary = dynamic_cast<UnaryExpression*>(expression)) {
+        stamp_range(unary->op.range, file);
+        stamp_expression(unary->operand.get(), file);
+    } else if (auto* binary = dynamic_cast<BinaryExpression*>(expression)) {
+        stamp_range(binary->op.range, file);
+        stamp_expression(binary->left.get(), file);
+        stamp_expression(binary->right.get(), file);
+    } else if (auto* assignment = dynamic_cast<AssignmentExpression*>(expression)) {
+        stamp_range(assignment->op.range, file);
+        stamp_expression(assignment->target.get(), file);
+        stamp_expression(assignment->value.get(), file);
+    } else if (auto* call = dynamic_cast<CallExpression*>(expression)) {
+        stamp_expression(call->callee.get(), file);
+        for (CallArgument& argument : call->arguments) {
+            stamp_range(argument.range, file);
+            stamp_expression(argument.value.get(), file);
+        }
+    } else if (auto* member = dynamic_cast<MemberExpression*>(expression)) {
+        stamp_expression(member->object.get(), file);
+    } else if (auto* index = dynamic_cast<IndexExpression*>(expression)) {
+        stamp_expression(index->object.get(), file);
+        stamp_expression(index->index.get(), file);
+    } else if (auto* list = dynamic_cast<ListExpression*>(expression)) {
+        for (auto& element : list->elements) {
+            stamp_expression(element.get(), file);
+        }
+        stamp_expression(list->generator_iterable.get(), file);
+        stamp_expression(list->generator_filter.get(), file);
+    } else if (auto* map = dynamic_cast<MapExpression*>(expression)) {
+        for (MapEntry& entry : map->entries) {
+            stamp_range(entry.range, file);
+            stamp_expression(entry.key.get(), file);
+            stamp_expression(entry.value.get(), file);
+        }
+        stamp_expression(map->generator_iterable.get(), file);
+        stamp_expression(map->generator_filter.get(), file);
+    } else if (auto* set = dynamic_cast<SetExpression*>(expression)) {
+        for (auto& element : set->elements) {
+            stamp_expression(element.get(), file);
+        }
+        stamp_expression(set->generator_iterable.get(), file);
+        stamp_expression(set->generator_filter.get(), file);
+    } else if (auto* vector = dynamic_cast<VectorExpression*>(expression)) {
+        for (auto& element : vector->elements) {
+            stamp_expression(element.get(), file);
+        }
+        stamp_expression(vector->generator_iterable.get(), file);
+        stamp_expression(vector->generator_filter.get(), file);
+    } else if (auto* matrix = dynamic_cast<MatrixExpression*>(expression)) {
+        for (auto& row : matrix->rows) {
+            stamp_expression(row.get(), file);
+        }
+        stamp_expression(matrix->generator_iterable.get(), file);
+        stamp_expression(matrix->generator_filter.get(), file);
+    } else if (auto* range = dynamic_cast<RangeExpression*>(expression)) {
+        stamp_expression(range->start.get(), file);
+        stamp_expression(range->end.get(), file);
+        stamp_expression(range->step.get(), file);
+    } else if (auto* literal = dynamic_cast<LiteralExpression*>(expression)) {
+        stamp_range(literal->token.range, file);
+    }
+}
+
+void stamp_program(Program& program, const std::filesystem::path& path) {
+    const std::string file = path.string();
+    stamp_range(program.range, file);
+    for (auto& declaration : program.declarations) {
+        stamp_statement(declaration.get(), file);
+    }
+}
+
+std::string diagnostic_file(const SourceRange& range, std::string fallback = {}) {
+    return range.file.empty() ? std::move(fallback) : range.file;
+}
+
+const std::vector<std::string>& default_stdlib_modules() {
+    static const std::vector<std::string> modules{
+        "String",
+        "Int",
+        "Float",
+        "Bool",
+        "List",
+        "Map",
+        "Set",
+        "Vector",
+        "Matrix",
+        "Error",
+        "JSON",
+    };
+    return modules;
 }
 
 class SourceImportResolver {
@@ -183,10 +455,28 @@ public:
         if (!load_file(std::filesystem::weakly_canonical(path), true, combined)) {
             return std::nullopt;
         }
+        if (options_.include_default_stdlib) {
+            load_default_stdlib_modules(path.parent_path(), combined);
+            if (!result_.ok()) {
+                return std::nullopt;
+            }
+        }
         return combined;
     }
 
 private:
+    void load_default_stdlib_modules(const std::filesystem::path& root_dir, Program& combined) {
+        for (const std::string& module : default_stdlib_modules()) {
+            std::optional<std::filesystem::path> import_path = resolve_source_import(module, root_dir, options_);
+            if (!import_path.has_value()) {
+                continue;
+            }
+            if (!load_file(*import_path, false, combined)) {
+                return;
+            }
+        }
+    }
+
     bool load_file(const std::filesystem::path& path, bool root, Program& combined) {
         const std::string key = path.string();
         if (!active_.insert(key).second) {
@@ -208,6 +498,7 @@ private:
         }
 
         ParseResult parsed = parse(source);
+        stamp_program(parsed.ast, path);
         append_parse_diagnostics(path, parsed);
         if (!parsed.ok()) {
             active_.erase(key);
@@ -215,8 +506,8 @@ private:
         }
 
         validate_module(path, root, parsed.ast);
+        const std::unordered_set<std::string> exports = explicit_exports(parsed.ast);
 
-        std::unordered_set<std::string> source_imports;
         const std::filesystem::path importer_dir = path.parent_path();
         for (const auto& declaration : parsed.ast.declarations) {
             auto* use = dynamic_cast<UseDeclaration*>(declaration.get());
@@ -228,7 +519,7 @@ private:
             if (!import_path.has_value()) {
                 continue;
             }
-            source_imports.insert(use->module);
+            use->source_resolved = true;
             if (!load_file(*import_path, false, combined)) {
                 active_.erase(key);
                 return false;
@@ -242,12 +533,15 @@ private:
                 }
                 continue;
             }
-            if (auto* use = dynamic_cast<UseDeclaration*>(declaration.get());
-                use != nullptr && source_imports.contains(use->module)) {
-                continue;
-            }
-            if (!root && !include_imported_declaration(*declaration)) {
-                continue;
+            if (!root) {
+                if (dynamic_cast<UseDeclaration*>(declaration.get())) {
+                    combined.declarations.push_back(std::move(declaration));
+                    continue;
+                }
+                if (!include_imported_declaration(*declaration) ||
+                    !declaration_is_exported(*declaration, exports)) {
+                    continue;
+                }
             }
             combined.declarations.push_back(std::move(declaration));
         }
@@ -270,10 +564,20 @@ private:
 
     void append_parse_diagnostics(const std::filesystem::path& path, const ParseResult& parsed) {
         for (const TokenizeDiagnostic& diag : parsed.tokenize_diagnostics) {
-            result_.diagnostics.push_back(CompilerDiagnostic{path.string(), "tokenize", diag.message, diag.range});
+            result_.diagnostics.push_back(CompilerDiagnostic{
+                diagnostic_file(diag.range, path.string()),
+                "tokenize",
+                diag.message,
+                diag.range,
+            });
         }
         for (const ParseDiagnostic& diag : parsed.parse_diagnostics) {
-            result_.diagnostics.push_back(CompilerDiagnostic{path.string(), "parse", diag.message, diag.range});
+            result_.diagnostics.push_back(CompilerDiagnostic{
+                diagnostic_file(diag.range, path.string()),
+                "parse",
+                diag.message,
+                diag.range,
+            });
         }
     }
 
@@ -289,17 +593,17 @@ private:
 
 void append_parse_diagnostics(CompileResult& out, const ParseResult& parsed) {
     for (const TokenizeDiagnostic& diag : parsed.tokenize_diagnostics) {
-        out.diagnostics.push_back(CompilerDiagnostic{"", "tokenize", diag.message, diag.range});
+        out.diagnostics.push_back(CompilerDiagnostic{diagnostic_file(diag.range), "tokenize", diag.message, diag.range});
     }
     for (const ParseDiagnostic& diag : parsed.parse_diagnostics) {
-        out.diagnostics.push_back(CompilerDiagnostic{"", "parse", diag.message, diag.range});
+        out.diagnostics.push_back(CompilerDiagnostic{diagnostic_file(diag.range), "parse", diag.message, diag.range});
     }
 }
 
 CompileResult compile_program(Program& program, CompileResult out) {
     SemanticResult semantics = analyze_semantics(program);
     for (const SemanticDiagnostic& diag : semantics.diagnostics) {
-        out.diagnostics.push_back(CompilerDiagnostic{"", "semantic", diag.message, diag.range});
+        out.diagnostics.push_back(CompilerDiagnostic{diagnostic_file(diag.range), "semantic", diag.message, diag.range});
     }
     if (!out.ok()) {
         return out;
@@ -307,7 +611,7 @@ CompileResult compile_program(Program& program, CompileResult out) {
 
     EmitResult emitted = emit_bytecode(program, semantics);
     for (const EmitDiagnostic& diag : emitted.diagnostics) {
-        out.diagnostics.push_back(CompilerDiagnostic{"", "emit", diag.message, diag.range});
+        out.diagnostics.push_back(CompilerDiagnostic{diagnostic_file(diag.range), "emit", diag.message, diag.range});
     }
     out.bytecode = std::move(emitted.bytecode);
     out.ir = std::move(emitted.module);
@@ -350,7 +654,7 @@ CompileResult compile_file_to_bytecode(const std::filesystem::path& path, Compil
 
     SemanticResult semantics = analyze_semantics(*program);
     for (const SemanticDiagnostic& diag : semantics.diagnostics) {
-        out.diagnostics.push_back(CompilerDiagnostic{"", "semantic", diag.message, diag.range});
+        out.diagnostics.push_back(CompilerDiagnostic{diagnostic_file(diag.range), "semantic", diag.message, diag.range});
     }
     if (!out.ok()) {
         return out;
@@ -358,7 +662,7 @@ CompileResult compile_file_to_bytecode(const std::filesystem::path& path, Compil
 
     EmitResult emitted = emit_bytecode(*program, semantics);
     for (const EmitDiagnostic& diag : emitted.diagnostics) {
-        out.diagnostics.push_back(CompilerDiagnostic{"", "emit", diag.message, diag.range});
+        out.diagnostics.push_back(CompilerDiagnostic{diagnostic_file(diag.range), "emit", diag.message, diag.range});
     }
     out.bytecode = std::move(emitted.bytecode);
     out.ir = std::move(emitted.module);

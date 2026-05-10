@@ -38,7 +38,11 @@ File:
 
 `compile_file_to_bytecode` resolves source imports before semantic analysis. It recursively parses imported `.ax` files, validates imported module declarations, detects import cycles, and combines imported declarations with the root program.
 
+Source imports expose only declarations listed by explicit top-level `export name` declarations.
+
 Unresolved non-category imports remain as bytecode module imports.
+
+When the default standard library is enabled, the resolver also loads primitive extension modules from `stdlib/` after the root file. This preserves the root file's `module` position while making namespaces such as `String`, `Int`, and `List` available to semantic analysis and emission.
 
 ## Type System
 
@@ -68,7 +72,12 @@ Files:
 Semantic analysis:
 
 - Declares builtins and bytecode intrinsic entry points.
+- Collects and resolves top-level `typealias` declarations.
+- Validates decorators, including `@escaping`, `@method`, unknown decorators, and invalid decorator targets.
+- Validates explicit exports and reports unknown exported symbols.
 - Collects global functions, structs, and interfaces.
+- Tracks source modules and imported source module declarations.
+- Validates unknown type references, alias cycles, function signatures, struct/interface relationships, namespace contents, constructor calls, static vs instance method calls, primitive extension methods, immutable fields, and call argument types.
 - Checks duplicate symbols and duplicate struct/interface members.
 - Validates local declarations and type assignability.
 - Rejects assignment to immutable local bindings.
@@ -77,6 +86,7 @@ Semantic analysis:
 - Validates loop-only statements such as `break` and `continue`.
 - Recognizes compiler-provided `IO` calls.
 - Resolves static struct methods and namespace function/value members.
+- Resolves source module qualified calls such as `Random.random()`.
 - Resolves bytecode callable aliases such as `cos`, `listPush`, and `errorNew`.
 
 ## Intermediate Representation
@@ -102,6 +112,21 @@ Files:
 - `src/bytecode_emitter.cpp`
 
 The bytecode emitter lowers the AST to IR. It allocates local frame slots, emits temporary slots, tracks loop labels, lowers functions and calls, emits type hints, and automatically imports operation categories required by emitted opcodes.
+
+Representative lowering:
+
+- `typealias` emits `TYPE_ALIAS`.
+- exported functions emit `.export` directives in rendered Axiom-IC bytecode.
+- `imm` local declarations and parameters emit `IMM`.
+- typed declarations and parameters emit `TYPE_HINT`.
+- functions with defaults emit `ARG_GET_DEFAULT` or `KWARG_GET_DEFAULT`.
+- keyword-only parameters emit `KWARG_REQUIRE` and `KWARG_GET`.
+- `if`, `while`, `for in`, `break`, `continue`, `label`, and `goto` emit labels and jumps.
+- structs emit `STRUCT_DEF_*`, `STRUCT_NEW`, `STRUCT_INIT`, `STRUCT_GET`, `STRUCT_SET`, `STRUCT_CALL`, and `STRUCT_STATIC_CALL`.
+- interfaces emit `INTERFACE_*` metadata operations.
+- namespaces emit `NAMESPACE_*` operations.
+- primitive member calls such as `text.toUpperCase()` emit a call to the matching stdlib extension function with the receiver passed as `self`.
+- direct bytecode calls emit the requested opcode after validation.
 
 ## Bytecode Operation Metadata
 

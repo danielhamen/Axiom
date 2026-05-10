@@ -1,0 +1,46 @@
+module String
+
+namespace String {
+    @property
+    fn length(self: String): Int {
+        ret bytecode("STR_LEN", self)
+    }
+
+    fn toUpperCase(self: String): String {
+        ret bytecode("STR_UPPER", self)
+    }
+
+    fn toLowerCase(self: String): String {
+        ret bytecode("STR_LOWER", self)
+    }
+
+    fn trim(self: String): String {
+        ret bytecode("STR_TRIM", self)
+    }
+
+    fn find(self: String, needle: String): Int {
+        ret bytecode("STR_FIND", self, needle)
+    }
+
+    fn substring(self: String, start: Int): String {
+        ret bytecode("STR_SUBSTR", self, start)
+    }
+
+    fn split(self: String, separator: String): List<String> {
+        ret bytecode("STR_SPLIT", self, separator)
+    }
+
+    fn concat(self: String, other: String): String {
+        ret bytecode("STR_CONCAT", self, other)
+    }
+
+    fn equals(self: String, other: String): Bool {
+        ret bytecode("STR_EQ", self, other)
+    }
+
+    fn toString(self: String): String {
+        ret self
+    }
+}
+
+export String

@@ -13,6 +13,8 @@ enum class AstKind {
     Program,
     UseDeclaration,
     ModuleDeclaration,
+    ExportDeclaration,
+    TypeAliasDeclaration,
     NamespaceDeclaration,
     VariableDeclaration,
     FunctionDeclaration,
@@ -26,6 +28,7 @@ enum class AstKind {
     ForInStatement,
     IfStatement,
     WhileStatement,
+    DoWhileStatement,
     BreakStatement,
     ContinueStatement,
     ThrowStatement,
@@ -72,6 +75,11 @@ struct TypeRef {
     SourceRange range{};
 };
 
+struct Decorator {
+    std::string name;
+    SourceRange range{};
+};
+
 struct Program : AstNode {
     std::vector<std::unique_ptr<Statement>> declarations;
 
@@ -80,19 +88,39 @@ struct Program : AstNode {
 
 struct UseDeclaration : Statement {
     std::string module;
+    bool source_resolved = false;
 
     UseDeclaration() : Statement(AstKind::UseDeclaration) {}
 };
 
 struct ModuleDeclaration : Statement {
     std::string name;
+    std::vector<Decorator> decorators;
+    bool exported = false;
 
     ModuleDeclaration() : Statement(AstKind::ModuleDeclaration) {}
+};
+
+struct ExportDeclaration : Statement {
+    std::string symbol;
+
+    ExportDeclaration() : Statement(AstKind::ExportDeclaration) {}
+};
+
+struct TypeAliasDeclaration : Statement {
+    std::string name;
+    TypeRef target;
+    std::vector<Decorator> decorators;
+    bool exported = false;
+
+    TypeAliasDeclaration() : Statement(AstKind::TypeAliasDeclaration) {}
 };
 
 struct NamespaceDeclaration : Statement {
     std::string name;
     std::vector<std::unique_ptr<Statement>> declarations;
+    std::vector<Decorator> decorators;
+    bool exported = false;
 
     NamespaceDeclaration() : Statement(AstKind::NamespaceDeclaration) {}
 };
@@ -102,6 +130,8 @@ struct VariableDeclaration : Statement {
     std::string name;
     std::optional<TypeRef> type;
     std::unique_ptr<Expression> initializer;
+    std::vector<Decorator> decorators;
+    bool exported = false;
 
     VariableDeclaration() : Statement(AstKind::VariableDeclaration) {}
 };
@@ -125,6 +155,8 @@ struct FunctionDeclaration : Statement {
     std::vector<Parameter> parameters;
     std::optional<TypeRef> return_type;
     std::unique_ptr<BlockStatement> body;
+    std::vector<Decorator> decorators;
+    bool exported = false;
 
     FunctionDeclaration() : Statement(AstKind::FunctionDeclaration) {}
 };
@@ -155,10 +187,13 @@ struct StructMethod : AstNode {
 
 struct StructDeclaration : Statement {
     std::string name;
+    bool is_exception = false;
     std::optional<TypeRef> parent;
     std::vector<TypeRef> interfaces;
     std::vector<std::unique_ptr<StructField>> fields;
     std::vector<std::unique_ptr<StructMethod>> methods;
+    std::vector<Decorator> decorators;
+    bool exported = false;
 
     StructDeclaration() : Statement(AstKind::StructDeclaration) {}
 };
@@ -174,6 +209,8 @@ struct InterfaceMethod : AstNode {
 struct InterfaceDeclaration : Statement {
     std::string name;
     std::vector<std::unique_ptr<InterfaceMethod>> methods;
+    std::vector<Decorator> decorators;
+    bool exported = false;
 
     InterfaceDeclaration() : Statement(AstKind::InterfaceDeclaration) {}
 };
@@ -188,6 +225,7 @@ struct ForInStatement : Statement {
     std::string binding;
     std::unique_ptr<Expression> iterable;
     std::unique_ptr<BlockStatement> body;
+    std::unique_ptr<BlockStatement> else_branch;
 
     ForInStatement() : Statement(AstKind::ForInStatement) {}
 };
@@ -203,8 +241,17 @@ struct IfStatement : Statement {
 struct WhileStatement : Statement {
     std::unique_ptr<Expression> condition;
     std::unique_ptr<BlockStatement> body;
+    std::unique_ptr<BlockStatement> else_branch;
 
     WhileStatement() : Statement(AstKind::WhileStatement) {}
+};
+
+struct DoWhileStatement : Statement {
+    std::unique_ptr<BlockStatement> body;
+    std::unique_ptr<Expression> condition;
+    std::unique_ptr<BlockStatement> else_branch;
+
+    DoWhileStatement() : Statement(AstKind::DoWhileStatement) {}
 };
 
 struct BreakStatement : Statement {
@@ -312,6 +359,9 @@ struct IndexExpression : Expression {
 
 struct ListExpression : Expression {
     std::vector<std::unique_ptr<Expression>> elements;
+    std::string generator_binding;
+    std::unique_ptr<Expression> generator_iterable;
+    std::unique_ptr<Expression> generator_filter;
 
     ListExpression() : Expression(AstKind::ListExpression) {}
 };
@@ -324,24 +374,36 @@ struct MapEntry {
 
 struct MapExpression : Expression {
     std::vector<MapEntry> entries;
+    std::string generator_binding;
+    std::unique_ptr<Expression> generator_iterable;
+    std::unique_ptr<Expression> generator_filter;
 
     MapExpression() : Expression(AstKind::MapExpression) {}
 };
 
 struct SetExpression : Expression {
     std::vector<std::unique_ptr<Expression>> elements;
+    std::string generator_binding;
+    std::unique_ptr<Expression> generator_iterable;
+    std::unique_ptr<Expression> generator_filter;
 
     SetExpression() : Expression(AstKind::SetExpression) {}
 };
 
 struct VectorExpression : Expression {
     std::vector<std::unique_ptr<Expression>> elements;
+    std::string generator_binding;
+    std::unique_ptr<Expression> generator_iterable;
+    std::unique_ptr<Expression> generator_filter;
 
     VectorExpression() : Expression(AstKind::VectorExpression) {}
 };
 
 struct MatrixExpression : Expression {
     std::vector<std::unique_ptr<Expression>> rows;
+    std::string generator_binding;
+    std::unique_ptr<Expression> generator_iterable;
+    std::unique_ptr<Expression> generator_filter;
 
     MatrixExpression() : Expression(AstKind::MatrixExpression) {}
 };

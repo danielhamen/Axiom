@@ -1,0 +1,17 @@
+module Random
+
+fn random(): Float {
+    ret bytecode("RAND_RANDOM")
+}
+
+fn randomInt(min: Int, max: Int): Int {
+    ret bytecode("RAND_INT", min, max)
+}
+
+fn randomRange(min: Float, max: Float): Float {
+    ret bytecode("RAND_RANGE", min, max)
+}
+
+export random
+export randomInt
+export randomRange

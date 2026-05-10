@@ -32,6 +32,7 @@ Type Type::primitive(TypeKind kind) {
     switch (kind) {
         case TypeKind::Integer: return Type{kind, "Integer"};
         case TypeKind::Float: return Type{kind, "Float"};
+        case TypeKind::Number: return Type{kind, "Number"};
         case TypeKind::Boolean: return Type{kind, "Boolean"};
         case TypeKind::String: return Type{kind, "String"};
         case TypeKind::Null: return Type{kind, "Null"};
@@ -79,8 +80,10 @@ Type type_from_ref(const TypeRef& ref) {
     Type type;
     if (lowered == "int" || lowered == "integer") {
         type = Type::primitive(TypeKind::Integer);
-    } else if (lowered == "float" || lowered == "double" || lowered == "number") {
+    } else if (lowered == "float" || lowered == "double") {
         type = Type::primitive(TypeKind::Float);
+    } else if (lowered == "number") {
+        type = Type::primitive(TypeKind::Number);
     } else if (lowered == "bool" || lowered == "boolean") {
         type = Type::primitive(TypeKind::Boolean);
     } else if (lowered == "str" || lowered == "string") {
@@ -129,6 +132,7 @@ std::string type_to_bytecode_name(const Type& type) {
     switch (type.kind) {
         case TypeKind::Integer: return "Integer";
         case TypeKind::Float: return "Float";
+        case TypeKind::Number: return "Any";
         case TypeKind::Boolean: return "Boolean";
         case TypeKind::String: return "String";
         case TypeKind::Null: return "Null";
@@ -152,7 +156,10 @@ std::string type_to_bytecode_name(const Type& type) {
 }
 
 bool is_numeric(const Type& type) {
-    return type.kind == TypeKind::Integer || type.kind == TypeKind::Float || type.kind == TypeKind::Unknown;
+    return type.kind == TypeKind::Integer ||
+           type.kind == TypeKind::Float ||
+           type.kind == TypeKind::Number ||
+           type.kind == TypeKind::Unknown;
 }
 
 bool is_assignable(const Type& target, const Type& value) {
@@ -166,6 +173,12 @@ bool is_assignable(const Type& target, const Type& value) {
     if (target.kind == TypeKind::Float && value.kind == TypeKind::Integer) {
         return true;
     }
+    if (target.kind == TypeKind::Number) {
+        return is_numeric(value);
+    }
+    if ((target.kind == TypeKind::Float || target.kind == TypeKind::Integer) && value.kind == TypeKind::Number) {
+        return true;
+    }
     if (target.kind != value.kind) {
         return false;
     }
@@ -176,6 +189,9 @@ bool is_assignable(const Type& target, const Type& value) {
 }
 
 Type common_numeric_type(const Type& lhs, const Type& rhs) {
+    if (lhs.kind == TypeKind::Number || rhs.kind == TypeKind::Number) {
+        return Type::primitive(TypeKind::Number);
+    }
     if (lhs.kind == TypeKind::Float || rhs.kind == TypeKind::Float) {
         return Type::primitive(TypeKind::Float);
     }

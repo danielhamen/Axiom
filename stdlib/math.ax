@@ -1,17 +1,250 @@
-use <math>
+module Math
 
-fn cos(x: float): float {
+/**
+ * TRIGONOMETRY FUNCTIONS
+ */
+
+fn acos(x: Number): Number {
+    ret bytecode("ACOS", x)
+}
+
+fn acosh(x: Number): Number {
+    ret bytecode("ACOSH", x)
+}
+
+fn acot(x: Number): Number {
+    ret bytecode("ACOT", x)
+}
+
+fn acoth(x: Number): Number {
+    ret bytecode("ACOTH", x)
+}
+
+fn acsc(x: Number): Number {
+    ret bytecode("ACSC", x)
+}
+
+fn acsch(x: Number): Number {
+    ret bytecode("ACSCH", x)
+}
+
+fn asec(x: Number): Number {
+    ret bytecode("ASEC", x)
+}
+
+fn asech(x: Number): Number {
+    ret bytecode("ASECH", x)
+}
+
+fn asin(x: Number): Number {
+    ret bytecode("ASIN", x)
+}
+
+fn asinh(x: Number): Number {
+    ret bytecode("ASINH", x)
+}
+
+fn atan(x: Number): Number {
+    ret bytecode("ATAN", x)
+}
+
+fn atan2(x: Number, y: Number): Number {
+    ret bytecode("ATAN2", x, y)
+}
+
+fn atanh(x: Number): Number {
+    ret bytecode("ATANH", x)
+}
+
+fn cos(x: Number): Number {
     ret bytecode("COS", x)
 }
 
-fn sin(x: float): float {
+fn cosh(x: Number): Number {
+    ret bytecode("COSH", x)
+}
+
+fn cot(x: Number): Number {
+    ret bytecode("COT", x)
+}
+
+fn coth(x: Number): Number {
+    ret bytecode("COTH", x)
+}
+
+fn csc(x: Number): Number {
+    ret bytecode("CSC", x)
+}
+
+fn csch(x: Number): Number {
+    ret bytecode("CSCH", x)
+}
+
+fn hypot(x: Number, y: Number): Number {
+    ret bytecode("HYPOT", x, y)
+}
+
+fn sec(x: Number): Number {
+    ret bytecode("SEC", x)
+}
+
+fn sech(x: Number): Number {
+    ret bytecode("SECH", x)
+}
+
+fn sin(x: Number): Number {
     ret bytecode("SIN", x)
 }
 
-fn tan(x: float): float {
+fn sinh(x: Number): Number {
+    ret bytecode("SINH", x)
+}
+
+fn tan(x: Number): Number {
     ret bytecode("TAN", x)
 }
 
-fn round(x: float = 3): float {
+fn tanh(x: Number): Number {
+    ret bytecode("TANH", x)
+}
+
+/**
+ * LOGARITHMIC FUNCTIONS
+ */
+fn ln(x: Number): Number {
+    ret bytecode("LN", x)
+}
+
+fn log(x: Number, base: Number): Number {
+    ret bytecode("LOG", x, base)
+}
+
+fn log2(x: Number): Number {
+    ret bytecode("LOG2", x)
+}
+
+fn log10(x: Number): Number {
+    ret bytecode("LOG10", x)
+}
+
+/**
+ * ROOT FUNCTIONS
+ */
+fn sqrt(x: Number): Number {
+    ret bytecode("SQRT", x)
+}
+
+fn cbrt(x: Number): Number {
+    ret bytecode("CBRT", x)
+}
+
+/**
+ * POWER FUNCTIONS
+ */
+fn pow(x: Number, exp: Number): Number {
+    ret bytecode("POW", x, exp)
+}
+
+fn exp(x: Number): Number {
+    ret bytecode("EXP", x)
+}
+
+fn clamp(x: Number, min: Number, max: Number): Number {
+    let out: Any = x
+    bytecodeVoid("CLAMP", out, min, max)
+    ret out
+}
+
+/**
+ * NUMBER ANALYSIS
+ */
+fn abs(x: Number): Number {
+    ret bytecode("ABS", x)
+}
+
+fn round(x: Number): Number {
     ret bytecode("ROUND", x)
 }
+
+fn floor(x: Number): Number {
+    ret bytecode("FLOOR", x)
+}
+
+fn ceil(x: Number): Number {
+    ret bytecode("CEIL", x)
+}
+
+fn sign(x: Number): Number {
+    ret bytecode("SIGN", x)
+}
+
+fn max(x: Number, y: Number): Number {
+    ret bytecode("MAX", x, y)
+}
+
+fn min(x: Number, y: Number): Number {
+    ret bytecode("MIN", x, y)
+}
+
+fn lcm(x: Int, y: Int): Int {
+    ret bytecode("LCM", x, y)
+}
+
+fn gcd(x: Int, y: Int): Int {
+    ret bytecode("GCD", x, y)
+}
+
+fn deg2rad(x: Number): Number {
+    ret bytecode("DEG2RAD", x)
+}
+
+fn rad2deg(x: Number): Number {
+    ret bytecode("RAD2DEG", x)
+}
+
+export acos
+export acosh
+export acot
+export acoth
+export acsc
+export acsch
+export asec
+export asech
+export asin
+export asinh
+export atan
+export atan2
+export atanh
+export cos
+export cosh
+export cot
+export coth
+export csc
+export csch
+export hypot
+export sec
+export sech
+export sin
+export sinh
+export tan
+export tanh
+export ln
+export log
+export log2
+export log10
+export sqrt
+export cbrt
+export pow
+export exp
+export clamp
+export abs
+export round
+export floor
+export ceil
+export sign
+export max
+export min
+export lcm
+export gcd
+export deg2rad
+export rad2deg

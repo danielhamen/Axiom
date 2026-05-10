@@ -1,6 +1,8 @@
 #include "compiler.hpp"
+#include "bytecode_ops.hpp"
 #include "parse.hpp"
 
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -43,6 +45,38 @@ std::string read_file(const std::filesystem::path& path) {
 
 void print_location(const axiom::SourceRange& range) {
     std::cerr << range.start.line << ":" << range.start.column;
+}
+
+std::string source_line(const std::filesystem::path& path, std::size_t line_number) {
+    std::ifstream file(path);
+    if (!file || line_number == 0) {
+        return "";
+    }
+    std::string line;
+    for (std::size_t line_index = 1; std::getline(file, line); line_index++) {
+        if (line_index == line_number) {
+            return line;
+        }
+    }
+    return "";
+}
+
+void print_trace(const std::filesystem::path& path, const axiom::SourceRange& range) {
+    if (range.start.line == 0) {
+        return;
+    }
+    const std::filesystem::path trace_path = range.file.empty() ? path : std::filesystem::path(range.file);
+    std::cerr << "  --> " << trace_path.string() << "#L" << range.start.line << ":" << range.start.column << '\n';
+    std::string line = source_line(trace_path, range.start.line);
+    if (!line.empty()) {
+        std::cerr << "   |\n";
+        std::cerr << range.start.line << " | " << line << '\n';
+        std::cerr << "   | ";
+        for (std::size_t column = 1; column < range.start.column; column++) {
+            std::cerr << ' ';
+        }
+        std::cerr << "^\n";
+    }
 }
 
 void print_usage(std::ostream& out) {
@@ -204,6 +238,55 @@ std::filesystem::path temporary_bytecode_path(const CliOptions& options) {
     return dir / ("axiom-" + std::to_string(now) + ".aic");
 }
 
+std::string sanitize_runtime_error(std::string message) {
+    for (const axiom::BytecodeOpInfo& op : axiom::bytecode_operations()) {
+        const std::string token = std::string(op.name) + " ";
+        std::size_t pos = 0;
+        while ((pos = message.find(token, pos)) != std::string::npos) {
+            message.erase(pos, token.size());
+        }
+    }
+    return message;
+}
+
+std::optional<std::string> runtime_detail_value(const std::string& line, const std::string& key) {
+    const std::string prefix = key + "=";
+    const std::size_t start = line.find(prefix);
+    if (start == std::string::npos) {
+        return std::nullopt;
+    }
+    const std::size_t value_start = start + prefix.size();
+    const std::size_t value_end = line.find_first_of(") ", value_start);
+    if (value_end == std::string::npos) {
+        return line.substr(value_start);
+    }
+    return line.substr(value_start, value_end - value_start);
+}
+
+std::optional<axiom::SourceRange> runtime_source_range(const axiom::IrModule& module,
+                                                       const std::string& function_name,
+                                                       std::size_t pc) {
+    for (const axiom::IrFunction& function : module.functions) {
+        if (function.name != function_name) {
+            continue;
+        }
+        std::size_t op_index = 0;
+        for (const axiom::IrInstruction& instruction : function.instructions) {
+            if (instruction.opcode.empty()) {
+                continue;
+            }
+            if (op_index == pc) {
+                if (instruction.has_source_range) {
+                    return instruction.source_range;
+                }
+                return std::nullopt;
+            }
+            op_index++;
+        }
+    }
+    return std::nullopt;
+}
+
 void write_bytecode(const std::filesystem::path& path, const std::string& bytecode) {
     if (!path.parent_path().empty()) {
         std::filesystem::create_directories(path.parent_path());
@@ -215,12 +298,52 @@ void write_bytecode(const std::filesystem::path& path, const std::string& byteco
     out << bytecode;
 }
 
-int run_aic(const std::filesystem::path& aic_path, const std::filesystem::path& bytecode_path) {
+int run_aic(const std::filesystem::path& aic_path,
+            const std::filesystem::path& bytecode_path,
+            const axiom::IrModule& ir,
+            const std::filesystem::path& source_path) {
     const std::filesystem::path workdir = aic_working_directory(aic_path);
     const std::string command = "cd " + shell_quote(workdir) + " && " +
                                 shell_quote(aic_path) + " " +
-                                shell_quote(std::filesystem::absolute(bytecode_path));
-    const int result = std::system(command.c_str());
+                                shell_quote(std::filesystem::absolute(bytecode_path)) +
+                                " 2>&1";
+    FILE* pipe = popen(command.c_str(), "r");
+    if (pipe == nullptr) {
+        throw std::runtime_error("Unable to start Axiom runtime");
+    }
+
+    char buffer[4096];
+    while (std::fgets(buffer, sizeof(buffer), pipe) != nullptr) {
+        std::string line(buffer);
+        if (line.starts_with("[exec] ")) {
+            std::string message = line.substr(7);
+            std::optional<std::string> runtime_fn = runtime_detail_value(message, "fn");
+            std::optional<std::string> runtime_pc = runtime_detail_value(message, "pc");
+            if (const std::size_t detail = message.find(" (fn="); detail != std::string::npos) {
+                const bool had_newline = !message.empty() && message.back() == '\n';
+                message.erase(detail);
+                if (had_newline) {
+                    message.push_back('\n');
+                }
+            }
+            message = sanitize_runtime_error(std::move(message));
+            std::cerr << "runtime error: " << message;
+            if (runtime_fn.has_value() && runtime_pc.has_value()) {
+                try {
+                    std::size_t pc = static_cast<std::size_t>(std::stoull(*runtime_pc));
+                    if (std::optional<axiom::SourceRange> range = runtime_source_range(ir, *runtime_fn, pc)) {
+                        print_trace(source_path, *range);
+                    }
+                } catch (const std::exception&) {
+                }
+            }
+        } else if (line.starts_with("=== Running:")) {
+            continue;
+        } else {
+            std::cout << line;
+        }
+    }
+    const int result = pclose(pipe);
     return result == 0 ? 0 : 1;
 }
 
@@ -249,11 +372,13 @@ int main(int argc, char** argv) {
                 std::cerr << cli.source_path.string() << ":";
                 print_location(diag.range);
                 std::cerr << ": tokenize error: " << diag.message << '\n';
+                print_trace(cli.source_path, diag.range);
             }
             for (const axiom::ParseDiagnostic& diag : result.parse_diagnostics) {
                 std::cerr << cli.source_path.string() << ":";
                 print_location(diag.range);
                 std::cerr << ": parse error: " << diag.message << '\n';
+                print_trace(cli.source_path, diag.range);
             }
             if (!result.ok()) {
                 return 1;
@@ -271,9 +396,11 @@ int main(int argc, char** argv) {
         options.include_default_stdlib = cli.include_default_stdlib;
         axiom::CompileResult result = axiom::compile_file_to_bytecode(cli.source_path, std::move(options));
         for (const axiom::CompilerDiagnostic& diag : result.diagnostics) {
-            std::cerr << (diag.file.empty() ? cli.source_path.string() : diag.file) << ":";
+            std::filesystem::path diagnostic_path = diag.file.empty() ? cli.source_path : std::filesystem::path(diag.file);
+            std::cerr << diagnostic_path.string() << ":";
             print_location(diag.range);
             std::cerr << ": " << diag.phase << " error: " << diag.message << '\n';
+            print_trace(diagnostic_path, diag.range);
         }
 
         if (!result.ok()) {
@@ -311,7 +438,7 @@ int main(int argc, char** argv) {
             temporary = true;
         }
 
-        const int run_result = run_aic(find_aic(cli, argv), run_path);
+        const int run_result = run_aic(find_aic(cli, argv), run_path, result.ir, cli.source_path);
         if (temporary && !cli.keep_temp) {
             std::error_code ec;
             std::filesystem::remove(run_path, ec);

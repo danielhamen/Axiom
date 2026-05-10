@@ -1,0 +1,7 @@
+@escaping
+fn pass() -> String {
+    ret "called"
+}
+
+IO.Out.printLn(pass)
+IO.Out.printLn(pass())

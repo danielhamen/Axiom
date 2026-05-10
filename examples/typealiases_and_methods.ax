@@ -1,0 +1,11 @@
+typealias UserId = Int
+
+let id: UserId = 42
+let greeting = "Hello, Axiom!"
+let values = [1, 2]
+
+values = values.push(3)
+
+IO.Out.printLn(id.toString())
+IO.Out.printLn(greeting.toUpperCase())
+IO.Out.printLn(values.length())

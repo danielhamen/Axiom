@@ -1,0 +1,122 @@
+{
+  "module": {
+    "prefix": "module",
+    "body": "module ${1:Name}\n\n$0",
+    "description": "Declare an Axiom module"
+  },
+  "use": {
+    "prefix": "use",
+    "body": "use <${1:Module}>$0",
+    "description": "Import an Axiom module"
+  },
+  "export": {
+    "prefix": "export",
+    "body": "export ${1:symbol}$0",
+    "description": "Export a previously declared symbol"
+  },
+  "function": {
+    "prefix": "fn",
+    "body": "fn ${1:name}(${2}) -> ${3:Void} {\n    ${0}\n}",
+    "description": "Declare a function"
+  },
+  "escaping function": {
+    "prefix": "escaping",
+    "body": "@escaping\nfn ${1:name}() -> ${2:Void} {\n    ${0}\n}",
+    "description": "Declare an escaping function"
+  },
+  "keyword-only function": {
+    "prefix": "fnkw",
+    "body": "fn ${1:name}(${2:x}: ${3:Float}, *, ${4:y}: ${5:Float}, ${6:z}: ${7:Float} = ${8:3.0}) -> ${9:Float} {\n    ${0}\n}",
+    "description": "Declare a function with keyword-only arguments"
+  },
+  "let": {
+    "prefix": "let",
+    "body": "let ${1:name}: ${2:Type} = ${3:value}$0",
+    "description": "Declare a mutable binding"
+  },
+  "imm": {
+    "prefix": "imm",
+    "body": "imm ${1:name}: ${2:Type} = ${3:value}$0",
+    "description": "Declare an immutable binding"
+  },
+  "typealias": {
+    "prefix": "typealias",
+    "body": "typealias ${1:Name} = ${2:Type}$0",
+    "description": "Declare a type alias"
+  },
+  "namespace": {
+    "prefix": "namespace",
+    "body": "namespace ${1:Name} {\n    ${0}\n}",
+    "description": "Declare a namespace"
+  },
+  "struct": {
+    "prefix": "struct",
+    "body": "struct ${1:Name} {\n    ${2:field}: ${3:Type}\n\n    @method\n    fn ${4:method}() -> ${5:Void} {\n        ${0}\n    }\n}",
+    "description": "Declare a struct with a method"
+  },
+  "static method": {
+    "prefix": "staticmethod",
+    "body": "@method\nstatic fn ${1:name}(${2}) -> ${3:ReturnType} {\n    ${0}\n}",
+    "description": "Declare a static struct method"
+  },
+  "interface": {
+    "prefix": "interface",
+    "body": "interface ${1:Name} {\n    fn ${2:method}(${3}) -> ${4:ReturnType}\n}",
+    "description": "Declare an interface"
+  },
+  "if": {
+    "prefix": "if",
+    "body": "if (${1:condition}) {\n    ${0}\n}",
+    "description": "If statement"
+  },
+  "if else": {
+    "prefix": "ife",
+    "body": "if (${1:condition}) {\n    ${2}\n} else {\n    ${0}\n}",
+    "description": "If/else statement"
+  },
+  "while": {
+    "prefix": "while",
+    "body": "while (${1:condition}) {\n    ${0}\n}",
+    "description": "While loop"
+  },
+  "for in": {
+    "prefix": "for",
+    "body": "for (${1:item} in ${2:items}) {\n    ${0}\n}",
+    "description": "For-in loop"
+  },
+  "try catch finally": {
+    "prefix": "try",
+    "body": "try {\n    ${1}\n} catch (${2:err}) {\n    ${3}\n} finally {\n    ${0}\n}",
+    "description": "Try/catch/finally block"
+  },
+  "range exclusive": {
+    "prefix": "range",
+    "body": "[${1:start}..${2:end}]$0",
+    "description": "Exclusive range"
+  },
+  "range inclusive stepped": {
+    "prefix": "rangestep",
+    "body": "[${1:start}...${2:end}::${3:step}]$0",
+    "description": "Inclusive stepped range"
+  },
+  "bytecode": {
+    "prefix": "bytecode",
+    "body": "bytecode(\"${1:OPCODE}\", ${2:args})$0",
+    "description": "Call a bytecode instruction and return a value"
+  },
+  "bytecode void": {
+    "prefix": "bytecodeVoid",
+    "body": "bytecodeVoid(\"${1:OPCODE}\", ${2:args})$0",
+    "description": "Call a bytecode instruction without a return value"
+  },
+  "print line": {
+    "prefix": "println",
+    "body": "IO.Out.printLn(${1:value})$0",
+    "description": "Print a line using the standard IO facade"
+  },
+  "main": {
+    "prefix": "main",
+    "body": "fn main() -> Void {\n    ${0}\n}",
+    "description": "Declare a main function"
+  }
+}

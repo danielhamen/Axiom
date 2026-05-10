@@ -1,0 +1,21 @@
+module Bool
+
+namespace Bool {
+    fn not(self: Bool): Bool {
+        ret bytecode("NOT", self)
+    }
+
+    fn toInt(self: Bool): Int {
+        ret bytecode("CAST_INT", self)
+    }
+
+    fn toFloat(self: Bool): Float {
+        ret bytecode("CAST_FLOAT", self)
+    }
+
+    fn toString(self: Bool): String {
+        ret bytecode("CAST_STRING", self)
+    }
+}
+
+export Bool

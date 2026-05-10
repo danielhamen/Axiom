@@ -2,13 +2,15 @@ struct Point {
     x: Int
     y: Int
 
+    @method
     fn move(dx: Int, dy: Int) -> Point {
         self.x += dx
         self.y += dy
         ret self
     }
 
-    static fn origin() -> Point {
+    @staticmethod
+    fn origin() -> Point {
         ret Point(0, 0)
     }
 }

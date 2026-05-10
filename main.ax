@@ -1,21 +1,20 @@
-use <math>
-use <arithmetic>
+use <Random>
+use <IO>
 
-let x: Int = 5
-imm y: Int = 10
-
-fn main() {
-    ret 3.5;
+fn summation(x: Number, y: Number) {
+    ret x + y
 }
 
-struct Point {
-    x: Int
-    y: Int
+let x: Matrix = mat [
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 0]
+]
+
+for (i in [0..x.length]) {
+    x.set(i, Random.random()*100)
 }
 
-for (i in [0..5]) {
-    System.out.printLn(round());
-}
 
-main();
-main()
+IO.Out.printLn([0..33])

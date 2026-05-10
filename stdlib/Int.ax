@@ -1,0 +1,21 @@
+module Int
+
+namespace Int {
+    fn abs(self: Int): Int {
+        ret bytecode("ABS", self)
+    }
+
+    fn toFloat(self: Int): Float {
+        ret bytecode("CAST_FLOAT", self)
+    }
+
+    fn toBool(self: Int): Bool {
+        ret bytecode("CAST_BOOL", self)
+    }
+
+    fn toString(self: Int): String {
+        ret bytecode("CAST_STRING", self)
+    }
+}
+
+export Int

@@ -9,3 +9,14 @@ file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
 )
 
 add_executable(axiom ${SOURCES})
+
+enable_testing()
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(
+        NAME axiom_language_suite
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/axiom_language_tests.py
+                --axiom $<TARGET_FILE:axiom>
+                --project-root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+endif()

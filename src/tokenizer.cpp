@@ -126,6 +126,9 @@ private:
             case '?':
                 add_simple(TokenKind::Question, start);
                 return;
+            case '@':
+                add_simple(TokenKind::At, start);
+                return;
             case '.':
                 if (match('.')) {
                     add_simple(match('.') ? TokenKind::InclusiveRange : TokenKind::Range, start);
@@ -297,6 +300,8 @@ private:
         static const std::unordered_map<std::string, TokenKind> keywords = {
             {"use", TokenKind::KeywordUse},
             {"module", TokenKind::KeywordModule},
+            {"typealias", TokenKind::KeywordTypealias},
+            {"export", TokenKind::KeywordExport},
             {"namespace", TokenKind::KeywordNamespace},
             {"let", TokenKind::KeywordLet},
             {"imm", TokenKind::KeywordImm},
@@ -304,10 +309,17 @@ private:
             {"fn", TokenKind::KeywordFn},
             {"ret", TokenKind::KeywordRet},
             {"struct", TokenKind::KeywordStruct},
+            {"exception", TokenKind::KeywordException},
             {"for", TokenKind::KeywordFor},
             {"in", TokenKind::KeywordIn},
             {"if", TokenKind::KeywordIf},
+            {"elif", TokenKind::KeywordElif},
             {"else", TokenKind::KeywordElse},
+            {"do", TokenKind::KeywordDo},
+            {"match", TokenKind::KeywordMatch},
+            {"case", TokenKind::KeywordCase},
+            {"default", TokenKind::KeywordDefault},
+            {"guard", TokenKind::KeywordGuard},
             {"while", TokenKind::KeywordWhile},
             {"break", TokenKind::KeywordBreak},
             {"continue", TokenKind::KeywordContinue},
@@ -350,6 +362,8 @@ std::string_view token_kind_name(TokenKind kind) {
         case TokenKind::String: return "String";
         case TokenKind::KeywordUse: return "use";
         case TokenKind::KeywordModule: return "module";
+        case TokenKind::KeywordTypealias: return "typealias";
+        case TokenKind::KeywordExport: return "export";
         case TokenKind::KeywordNamespace: return "namespace";
         case TokenKind::KeywordLet: return "let";
         case TokenKind::KeywordImm: return "imm";
@@ -357,10 +371,17 @@ std::string_view token_kind_name(TokenKind kind) {
         case TokenKind::KeywordFn: return "fn";
         case TokenKind::KeywordRet: return "ret";
         case TokenKind::KeywordStruct: return "struct";
+        case TokenKind::KeywordException: return "exception";
         case TokenKind::KeywordFor: return "for";
         case TokenKind::KeywordIn: return "in";
         case TokenKind::KeywordIf: return "if";
+        case TokenKind::KeywordElif: return "elif";
         case TokenKind::KeywordElse: return "else";
+        case TokenKind::KeywordDo: return "do";
+        case TokenKind::KeywordMatch: return "match";
+        case TokenKind::KeywordCase: return "case";
+        case TokenKind::KeywordDefault: return "default";
+        case TokenKind::KeywordGuard: return "guard";
         case TokenKind::KeywordWhile: return "while";
         case TokenKind::KeywordBreak: return "break";
         case TokenKind::KeywordContinue: return "continue";
@@ -403,6 +424,7 @@ std::string_view token_kind_name(TokenKind kind) {
         case TokenKind::Percent: return "%";
         case TokenKind::Bang: return "!";
         case TokenKind::Question: return "?";
+        case TokenKind::At: return "@";
         case TokenKind::Equal: return "=";
         case TokenKind::PlusEqual: return "+=";
         case TokenKind::MinusEqual: return "-=";

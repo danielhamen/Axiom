@@ -1,0 +1,25 @@
+module Error
+
+@escaping
+fn assert(condition: Bool = true, message: String = "Assertion failed"): Void {
+    if (!condition) {
+        throw errorNew("AssertionError", message)
+    }
+}
+
+namespace Error {
+    fn type(self: Error): String {
+        ret bytecode("ERROR_TYPE", self)
+    }
+
+    fn message(self: Error): String {
+        ret bytecode("ERROR_MESSAGE", self)
+    }
+
+    fn is(self: Error, kind: String): Bool {
+        ret bytecode("ERROR_IS", self, kind)
+    }
+}
+
+export Error
+export assert

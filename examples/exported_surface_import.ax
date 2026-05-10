@@ -1,0 +1,4 @@
+use <ExportedSurface>
+
+let widget: Widget = Widget.make(defaultTitle)
+IO.Out.printLn(Tools.upper(widget.name()).concat(Tools.suffix))

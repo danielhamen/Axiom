@@ -19,6 +19,9 @@ struct SemanticResult {
     std::string module_name;
     std::set<std::string> imports;
     std::set<std::string> module_imports;
+    std::set<std::string> source_modules;
+    std::set<std::string> exports;
+    std::unordered_map<std::string, Type> type_aliases;
     std::unordered_map<std::string, std::vector<Symbol>> function_overloads;
     std::vector<SemanticDiagnostic> diagnostics;
 

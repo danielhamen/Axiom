@@ -1,0 +1,95 @@
+module List
+
+namespace List {
+    @property
+    fn length(self: List<Any>): Int {
+        ret bytecode("LIST_LEN", self)
+    }
+
+    fn clone(self: List<Any>): List<Any> {
+        ret bytecode("LIST_CLONE", self)
+    }
+
+    fn push(self: List<Any>, value: Any): List<Any> {
+        let out = self
+        bytecodeVoid("LIST_PUSH", out, value)
+        ret out
+    }
+
+    fn pop(self: List<Any>): Any {
+        let out = self
+        ret bytecode("LIST_POP", out)
+    }
+
+    fn fill(self: List<Any>, count: Int, value: Any): List<Any> {
+        let out = self
+        bytecodeVoid("LIST_FILL", out, count, value)
+        ret out
+    }
+
+    fn insert(self: List<Any>, index: Int, value: Any): List<Any> {
+        let out = self
+        bytecodeVoid("LIST_INSERT", out, index, value)
+        ret out
+    }
+
+    fn erase(self: List<Any>, index: Int): List<Any> {
+        let out = self
+        bytecodeVoid("LIST_ERASE", out, index)
+        ret out
+    }
+
+    fn clear(self: List<Any>): List<Any> {
+        let out = self
+        bytecodeVoid("LIST_CLEAR", out)
+        ret out
+    }
+
+    fn reverse(self: List<Any>): List<Any> {
+        let out = self
+        bytecodeVoid("LIST_REVERSE", out)
+        ret out
+    }
+
+    fn sort(self: List<Any>): List<Any> {
+        let out = self
+        bytecodeVoid("LIST_SORT", out)
+        ret out
+    }
+
+    fn get(self: List<Any>, index: Int): Any {
+        ret bytecode("LIST_GET", self, index)
+    }
+
+    fn set(self: List<Any>, index: Int, value: Any): List<Any> {
+        let out = self
+        bytecodeVoid("LIST_SET", out, index, value)
+        ret out
+    }
+
+    fn slice(self: List<Any>, start: Int): List<Any> {
+        ret bytecode("LIST_SLICE", self, start)
+    }
+
+    fn concat(self: List<Any>, other: List<Any>): List<Any> {
+        ret bytecode("LIST_CONCAT", self, other)
+    }
+
+    fn find(self: List<Any>, value: Any): Int {
+        ret bytecode("LIST_FIND", self, value)
+    }
+
+    fn toSet(self: List<Any>): Set<Any> {
+        ret set {item for item in self}
+    }
+
+    fn toVector(self: List<Any>): Vector {
+        ret vec [item for item in self]
+    }
+
+    fn toMatrix(self: List<Any>, rows: Int, cols: Int): Matrix {
+        ret mat [[self.get((row * cols) + col) for col in [0..cols]] for row in [0..rows]]
+    }
+}
+
+export List

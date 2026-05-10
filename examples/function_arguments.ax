@@ -12,5 +12,5 @@ fn mix(x: Float, *, y: Float, z: Float = 3.0) -> Float {
 
 IO.Out.printLn(round())
 IO.Out.printLn(round(4.5))
-IO.Out.printLn(mix(1.0, y: 2.0))
-IO.Out.printLn(mix(1.0, y: 2.0, z: 4.0))
+IO.Out.printLn(mix(1.0, y=2.0))
+IO.Out.printLn(mix(1.0, y=2.0, z=4.0))

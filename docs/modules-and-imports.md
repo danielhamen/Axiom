@@ -10,6 +10,8 @@ module Greeter
 fn greeting(name: String) -> String {
     ret "Hello, " + name
 }
+
+export greeting
 ```
 
 This emits:
@@ -31,15 +33,16 @@ Rules:
 Use `use <...>` for imports.
 
 ```axiom
-use <math>
+use <Math>
 use <Greeter>
+use <math>
 use <lib/utils>
 ```
 
 The compiler resolves imports in this order:
 
-1. If the name is an Axiom-IC opcode category such as `math`, `io`, `list`, or `struct`, it remains a bytecode category import.
-2. If a matching `.ax` file is found beside the importing file or in configured import paths, the source module is parsed recursively and its declarations are linked into the current compile.
+1. If a matching `.ax` file is found beside the importing file or in configured import paths, the source module is parsed recursively and its declarations are linked into the current compile.
+2. If the name is an Axiom-IC opcode category such as `math`, `io`, `list`, or `struct`, it remains a bytecode category import.
 3. If no source file is found and the name is not an opcode category, the import is emitted as a bytecode module import.
 
 ## Source Module Imports
@@ -58,11 +61,44 @@ module Greeter
 fn greeting(name: String) -> String {
     ret "Hello, " + name
 }
+
+export greeting
 ```
 
-The compiler finds `examples/Greeter.ax`, verifies `module Greeter`, parses it, and makes `greeting` available during semantic analysis and bytecode emission.
+The compiler finds `examples/Greeter.ax`, verifies `module Greeter`, parses it, and makes exported declarations such as `greeting` available during semantic analysis and bytecode emission.
 
-Source import cycles are detected and reported.
+Imported module members can be called unqualified or qualified by the module name:
+
+```axiom
+use <Greeter>
+
+IO.Out.printLn(greeting("Axiom"))
+IO.Out.printLn(Greeter.greeting("Axiom"))
+```
+
+Source import cycles are detected and reported. Non-exported declarations remain private to the source module and are not visible to importers.
+
+```axiom
+module Greeter
+
+fn greeting(name: String) -> String {
+    ret "Hello, " + name
+}
+
+fn privateHelper() -> String {
+    ret "hidden"
+}
+
+export greeting
+```
+
+Qualified calls to non-exported source module functions produce a module export diagnostic:
+
+```axiom
+use <Greeter>
+
+Greeter.privateHelper() // error: module does not export callable `privateHelper`
+```
 
 ## Bytecode Category Imports
 
@@ -101,3 +137,51 @@ IO.Out.printLn("hello")
 ```
 
 You may still write `use <IO>`; it resolves to `stdlib/IO.ax`.
+
+Primitive extension modules are loaded by default when the standard library is enabled. This makes methods such as `value.toString()`, `text.toUpperCase()`, and `list.length()` available without imports.
+
+Other standard library modules are normal source modules and should be imported explicitly:
+
+```axiom
+use <Math>
+use <Random>
+
+IO.Out.printLn(Math.cos(0.0))
+IO.Out.printLn(Random.randomInt(1, 10))
+```
+
+The default standard library search path can be disabled with `--no-stdlib`.
+
+When `--no-stdlib` is set, primitive extension methods and `IO` are not loaded unless you provide equivalent modules or compiler-backed calls yourself.
+
+## Import Search Paths
+
+The compiler searches:
+
+1. paths relative to the importing file;
+2. paths passed with `-I` or `--import-path`;
+3. the default `stdlib` directory, unless `--no-stdlib` is set.
+
+The import path inside angle brackets maps to a source path by appending `.ax`.
+
+```axiom
+use <collections/Stack>
+```
+
+This can resolve to `collections/Stack.ax` under any active import root.
+
+## Source Modules vs Runtime Namespaces
+
+`module` identifies a source file and emitted bytecode module. `namespace` creates runtime namespace values.
+
+```axiom
+module Math
+
+fn cos(x: Float): Float {
+    ret bytecode("COS", x)
+}
+```
+
+`Math.cos(0.0)` after `use <Math>` is resolved by the compiler to the imported function. It does not require the imported file to declare `namespace Math`.
+
+See [Decorators and Exports](decorators-and-exports.md) for explicit `export name` declarations and visibility rules.

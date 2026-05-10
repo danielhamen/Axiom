@@ -1,0 +1,53 @@
+module Map
+
+namespace Map {
+    fn has(self: Map<String, Any>, key: String): Bool {
+        ret bytecode("MAP_HAS", self, key)
+    }
+
+    fn get(self: Map<String, Any>, key: String): Any {
+        ret bytecode("MAP_GET", self, key)
+    }
+
+    fn set(self: Map<String, Any>, key: String, value: Any): Map<String, Any> {
+        let out = self
+        bytecodeVoid("MAP_SET", out, key, value)
+        ret out
+    }
+
+    fn delete(self: Map<String, Any>, key: String): Map<String, Any> {
+        let out = self
+        bytecodeVoid("MAP_DELETE", out, key)
+        ret out
+    }
+
+    fn keys(self: Map<String, Any>): List<String> {
+        ret bytecode("MAP_KEYS", self)
+    }
+
+    fn values(self: Map<String, Any>): List<Any> {
+        ret bytecode("MAP_VALUES", self)
+    }
+
+    fn entries(self: Map<String, Any>): List<Any> {
+        ret bytecode("MAP_ENTRIES", self)
+    }
+
+    fn merge(self: Map<String, Any>, other: Map<String, Any>): Map<String, Any> {
+        ret bytecode("MAP_MERGE", self, other)
+    }
+
+    fn toList(self: Map<String, Any>): List<Any> {
+        ret self.entries()
+    }
+
+    fn keysSet(self: Map<String, Any>): Set<Any> {
+        ret self.keys().toSet()
+    }
+
+    fn valuesSet(self: Map<String, Any>): Set<Any> {
+        ret self.values().toSet()
+    }
+}
+
+export Map

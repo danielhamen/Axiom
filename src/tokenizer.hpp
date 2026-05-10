@@ -17,6 +17,7 @@ struct SourceLocation {
 struct SourceRange {
     SourceLocation start{};
     SourceLocation end{};
+    std::string file;
 };
 
 enum class TokenKind : std::uint16_t {
@@ -31,6 +32,8 @@ enum class TokenKind : std::uint16_t {
 
     KeywordUse,
     KeywordModule,
+    KeywordTypealias,
+    KeywordExport,
     KeywordNamespace,
     KeywordLet,
     KeywordImm,
@@ -38,10 +41,17 @@ enum class TokenKind : std::uint16_t {
     KeywordFn,
     KeywordRet,
     KeywordStruct,
+    KeywordException,
     KeywordFor,
     KeywordIn,
     KeywordIf,
+    KeywordElif,
     KeywordElse,
+    KeywordDo,
+    KeywordMatch,
+    KeywordCase,
+    KeywordDefault,
+    KeywordGuard,
     KeywordWhile,
     KeywordBreak,
     KeywordContinue,
@@ -87,6 +97,7 @@ enum class TokenKind : std::uint16_t {
     Percent,
     Bang,
     Question,
+    At,
     Equal,
     PlusEqual,
     MinusEqual,

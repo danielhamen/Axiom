@@ -1,0 +1,88 @@
+module Vector
+
+namespace Vector {
+    @property
+    fn length(self: Vector): Int {
+        ret bytecode("VEC_LEN", self)
+    }
+
+    fn push(self: Vector, value: Number): Vector {
+        let out = self
+        bytecodeVoid("VEC_PUSH", out, value)
+        ret out
+    }
+
+    fn get(self: Vector, index: Int): Float {
+        ret bytecode("VEC_GET", self, index)
+    }
+
+    fn set(self: Vector, index: Int, value: Number): Vector {
+        let out = self
+        bytecodeVoid("VEC_SET", out, index, value)
+        ret out
+    }
+
+    fn add(self: Vector, other: Vector): Vector {
+        ret bytecode("VEC_ADD", self, other)
+    }
+
+    fn subtract(self: Vector, other: Vector): Vector {
+        ret bytecode("VEC_SUB", self, other)
+    }
+
+    fn scale(self: Vector, factor: Number): Vector {
+        ret bytecode("VEC_SCALE", self, factor)
+    }
+
+    fn dot(self: Vector, other: Vector): Float {
+        ret bytecode("VEC_DOT", self, other)
+    }
+
+    fn cross(self: Vector, other: Vector): Vector {
+        ret bytecode("VEC_CROSS", self, other)
+    }
+
+    fn magnitude(self: Vector): Float {
+        ret bytecode("VEC_MAG", self)
+    }
+
+    fn normalize(self: Vector): Vector {
+        ret bytecode("VEC_NORM", self)
+    }
+
+    fn distance(self: Vector, other: Vector): Float {
+        ret bytecode("VEC_DISTANCE", self, other)
+    }
+
+    fn lerp(self: Vector, other: Vector, amount: Number): Vector {
+        let out: Any = amount
+        bytecodeVoid("VEC_LERP", out, self, other)
+        ret out
+    }
+
+    fn angle(self: Vector, other: Vector): Float {
+        ret bytecode("VEC_ANGLE", self, other)
+    }
+
+    fn project(self: Vector, other: Vector): Vector {
+        ret bytecode("VEC_PROJECT", self, other)
+    }
+
+    fn reflect(self: Vector, normal: Vector): Vector {
+        ret bytecode("VEC_REFLECT", self, normal)
+    }
+
+    fn toList(self: Vector): List<Any> {
+        ret [self.get(i) for i in [0..self.length]]
+    }
+
+    fn toSet(self: Vector): Set<Any> {
+        ret self.toList().toSet()
+    }
+
+    fn toMatrix(self: Vector, rows: Int, cols: Int): Matrix {
+        ret self.toList().toMatrix(rows, cols)
+    }
+}
+
+export Vector

@@ -1,0 +1,45 @@
+module Float
+
+namespace Float {
+    fn abs(self: Float): Float {
+        ret bytecode("ABS", self)
+    }
+
+    fn round(self: Float): Float {
+        ret bytecode("ROUND", self)
+    }
+
+    fn floor(self: Float): Float {
+        ret bytecode("FLOOR", self)
+    }
+
+    fn ceil(self: Float): Float {
+        ret bytecode("CEIL", self)
+    }
+
+    fn sqrt(self: Float): Float {
+        ret bytecode("SQRT", self)
+    }
+
+    fn toInt(self: Float): Int {
+        ret bytecode("CAST_INT", self)
+    }
+
+    fn toBool(self: Float): Bool {
+        ret bytecode("CAST_BOOL", self)
+    }
+
+    fn toString(self: Float): String {
+        ret bytecode("CAST_STRING", self)
+    }
+
+    fn isNaN(self: Float): Bool {
+        ret bytecode("IS_NAN", self)
+    }
+
+    fn isInf(self: Float): Bool {
+        ret bytecode("IS_INF", self)
+    }
+}
+
+export Float

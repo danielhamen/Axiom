@@ -22,6 +22,7 @@ struct Point implements Named {
     public x: int = 0
     public y: int = 0
 
+    @method
     fn name(): str {
         ret "Point"
     }
