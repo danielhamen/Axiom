@@ -6,8 +6,11 @@
 #include <cctype>
 #include <functional>
 #include <optional>
+#include <set>
 #include <sstream>
+#include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace axiom {
 
@@ -17,6 +20,8 @@ struct Binding {
     std::size_t slot = 0;
     Type type = Type::unknown();
     bool immutable = false;
+    std::string callable_target;
+    bool omit_dir = false;
 };
 
 struct FunctionContext {
@@ -63,6 +68,37 @@ std::string string_immediate(const std::string& value) {
     return "#~\"" + escape_string(value) + "\"";
 }
 
+std::string char_immediate(const std::string& value) {
+    std::string out = "#'";
+    for (char ch : value) {
+        switch (ch) {
+            case '\\': out += "\\\\"; break;
+            case '\'': out += "\\'"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default: out += ch; break;
+        }
+    }
+    out += "'";
+    return out;
+}
+
+IrDocumentation to_ir_documentation(const Documentation& documentation) {
+    IrDocumentation out;
+    out.summary = documentation.summary;
+    out.details = documentation.details;
+    for (const DocumentationTag& tag : documentation.tags) {
+        out.tags.push_back(IrDocumentationTag{
+            tag.name,
+            tag.subject,
+            tag.type,
+            tag.text,
+        });
+    }
+    return out;
+}
+
 std::string upper_ascii(std::string value) {
     std::ranges::transform(value, value.begin(), [](unsigned char ch) {
         return static_cast<char>(std::toupper(ch));
@@ -98,13 +134,15 @@ std::string visibility_name(Visibility visibility) {
     return "public";
 }
 
-std::optional<std::string> extension_namespace_for_type(const Type& type) {
-    switch (type.kind) {
+    std::optional<std::string> extension_namespace_for_type(const Type& type) {
+        switch (type.kind) {
         case TypeKind::Integer: return std::string("Int");
         case TypeKind::Float: return std::string("Float");
         case TypeKind::Boolean: return std::string("Bool");
+        case TypeKind::Character: return std::string("Char");
         case TypeKind::String: return std::string("String");
         case TypeKind::List: return std::string("List");
+        case TypeKind::Tuple: return std::string("List");
         case TypeKind::Map: return std::string("Map");
         case TypeKind::Set: return std::string("Set");
         case TypeKind::Vector: return std::string("Vector");
@@ -126,9 +164,40 @@ bool can_call_without_arguments(const Symbol& symbol) {
     return true;
 }
 
+std::optional<std::string> io_callable_target(const std::string& name) {
+    return (name == "IO.Out.print" ||
+            name == "IO.Out.printLn" ||
+            name == "IO.Out.println" ||
+            name == "IO.In.readFile" ||
+            name == "IO.In.fileExists" ||
+            name == "IO.In.readJson" ||
+            name == "IO.In.parseJson" ||
+            name == "IO.Out.writeFile" ||
+            name == "IO.Out.appendFile" ||
+            name == "IO.Out.deleteFile" ||
+            name == "IO.Out.writeJson" ||
+            name == "IO.Out.toJson" ||
+            name == "IO.timeNow" ||
+            name == "IO.sleep" ||
+            name == "System.out.print" ||
+            name == "System.out.printLn")
+               ? std::optional<std::string>(name)
+               : std::nullopt;
+}
+
+bool has_decorator(const std::vector<Decorator>& decorators, const std::string& name) {
+    for (const Decorator& decorator : decorators) {
+        if (decorator.name == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool is_mutating_extension_method(TypeKind kind, const std::string& method) {
     switch (kind) {
         case TypeKind::List:
+        case TypeKind::Tuple:
             return method == "push" || method == "pop" || method == "fill" ||
                    method == "insert" || method == "erase" || method == "clear" ||
                    method == "reverse" || method == "sort" || method == "set";
@@ -141,8 +210,143 @@ bool is_mutating_extension_method(TypeKind kind, const std::string& method) {
         case TypeKind::Matrix:
             return method == "set";
         default:
-            return false;
+            break;
     }
+    return false;
+}
+
+struct LoweredExtensionMethod {
+    TypeKind kind;
+    std::string_view member;
+    std::size_t arity;
+    std::string_view opcode;
+    bool returns_receiver = false;
+};
+
+struct LoweredFunction {
+    std::string_view name;
+    std::size_t arity;
+    std::string_view opcode;
+};
+
+const LoweredFunction* find_lowered_function(const std::string& name, std::size_t arity) {
+    static constexpr LoweredFunction functions[] = {
+        {"acos", 1, "ACOS"}, {"acosh", 1, "ACOSH"}, {"acot", 1, "ACOT"}, {"acoth", 1, "ACOTH"},
+        {"acsc", 1, "ACSC"}, {"acsch", 1, "ACSCH"}, {"asec", 1, "ASEC"}, {"asech", 1, "ASECH"},
+        {"asin", 1, "ASIN"}, {"asinh", 1, "ASINH"}, {"atan", 1, "ATAN"}, {"atan2", 2, "ATAN2"},
+        {"atanh", 1, "ATANH"}, {"cos", 1, "COS"}, {"cosh", 1, "COSH"}, {"cot", 1, "COT"},
+        {"coth", 1, "COTH"}, {"csc", 1, "CSC"}, {"csch", 1, "CSCH"}, {"hypot", 2, "HYPOT"},
+        {"sec", 1, "SEC"}, {"sech", 1, "SECH"}, {"sin", 1, "SIN"}, {"sinh", 1, "SINH"},
+        {"tan", 1, "TAN"}, {"tanh", 1, "TANH"}, {"ln", 1, "LN"}, {"log", 2, "LOG"},
+        {"log2", 1, "LOG2"}, {"log10", 1, "LOG10"}, {"sqrt", 1, "SQRT"}, {"cbrt", 1, "CBRT"},
+        {"pow", 2, "POW"}, {"exp", 1, "EXP"}, {"abs", 1, "ABS"}, {"round", 1, "ROUND"},
+        {"floor", 1, "FLOOR"}, {"ceil", 1, "CEIL"}, {"sign", 1, "SIGN"}, {"max", 2, "MAX"},
+        {"min", 2, "MIN"}, {"lcm", 2, "LCM"}, {"gcd", 2, "GCD"}, {"deg2rad", 1, "DEG2RAD"},
+        {"rad2deg", 1, "RAD2DEG"}, {"random", 0, "RAND_RANDOM"}, {"randomInt", 2, "RAND_INT"},
+        {"randomRange", 2, "RAND_RANGE"},
+    };
+
+    for (const LoweredFunction& function : functions) {
+        if (function.name == name && function.arity == arity) {
+            return &function;
+        }
+    }
+    return nullptr;
+}
+
+TypeKind lowered_receiver_kind(TypeKind kind) {
+    return kind == TypeKind::Tuple ? TypeKind::List : kind;
+}
+
+const LoweredExtensionMethod* find_lowered_extension_method(TypeKind kind,
+                                                            const std::string& member,
+                                                            std::size_t arity) {
+    static constexpr LoweredExtensionMethod methods[] = {
+        {TypeKind::Error, "type", 0, "ERROR_TYPE"},
+        {TypeKind::Error, "message", 0, "ERROR_MESSAGE"},
+        {TypeKind::Error, "is", 1, "ERROR_IS"},
+        {TypeKind::Character, "toInt", 0, "CAST_INT"},
+        {TypeKind::Character, "toString", 0, "CAST_STRING"},
+        {TypeKind::Boolean, "not", 0, "NOT"},
+        {TypeKind::Boolean, "toInt", 0, "CAST_INT"},
+        {TypeKind::Boolean, "toFloat", 0, "CAST_FLOAT"},
+        {TypeKind::Boolean, "toString", 0, "CAST_STRING"},
+        {TypeKind::Integer, "abs", 0, "ABS"},
+        {TypeKind::Integer, "toFloat", 0, "CAST_FLOAT"},
+        {TypeKind::Integer, "toBool", 0, "CAST_BOOL"},
+        {TypeKind::Integer, "toString", 0, "CAST_STRING"},
+        {TypeKind::Float, "abs", 0, "ABS"},
+        {TypeKind::Float, "round", 0, "ROUND"},
+        {TypeKind::Float, "floor", 0, "FLOOR"},
+        {TypeKind::Float, "ceil", 0, "CEIL"},
+        {TypeKind::Float, "sqrt", 0, "SQRT"},
+        {TypeKind::Float, "toInt", 0, "CAST_INT"},
+        {TypeKind::Float, "toBool", 0, "CAST_BOOL"},
+        {TypeKind::Float, "toString", 0, "CAST_STRING"},
+        {TypeKind::Float, "isNaN", 0, "IS_NAN"},
+        {TypeKind::Float, "isInf", 0, "IS_INF"},
+        {TypeKind::String, "length", 0, "STR_LEN"},
+        {TypeKind::String, "toUpperCase", 0, "STR_UPPER"},
+        {TypeKind::String, "toLowerCase", 0, "STR_LOWER"},
+        {TypeKind::String, "trim", 0, "STR_TRIM"},
+        {TypeKind::String, "find", 1, "STR_FIND"},
+        {TypeKind::String, "substring", 1, "STR_SUBSTR"},
+        {TypeKind::String, "split", 1, "STR_SPLIT"},
+        {TypeKind::String, "concat", 1, "STR_CONCAT"},
+        {TypeKind::String, "equals", 1, "STR_EQ"},
+        {TypeKind::String, "toString", 0, "", true},
+        {TypeKind::List, "length", 0, "LIST_LEN"},
+        {TypeKind::List, "clone", 0, "LIST_CLONE"},
+        {TypeKind::List, "get", 1, "LIST_GET"},
+        {TypeKind::List, "slice", 1, "LIST_SLICE"},
+        {TypeKind::List, "concat", 1, "LIST_CONCAT"},
+        {TypeKind::List, "find", 1, "LIST_FIND"},
+        {TypeKind::Map, "has", 1, "MAP_HAS"},
+        {TypeKind::Map, "get", 1, "MAP_GET"},
+        {TypeKind::Map, "keys", 0, "MAP_KEYS"},
+        {TypeKind::Map, "values", 0, "MAP_VALUES"},
+        {TypeKind::Map, "entries", 0, "MAP_ENTRIES"},
+        {TypeKind::Map, "merge", 1, "MAP_MERGE"},
+        {TypeKind::Set, "has", 1, "SET_HAS"},
+        {TypeKind::Set, "union", 1, "SET_UNION"},
+        {TypeKind::Set, "intersect", 1, "SET_INTERSECT"},
+        {TypeKind::Set, "difference", 1, "SET_DIFFERENCE"},
+        {TypeKind::Set, "symmetricDifference", 1, "SET_SYMMETRIC_DIFF"},
+        {TypeKind::Vector, "length", 0, "VEC_LEN"},
+        {TypeKind::Vector, "get", 1, "VEC_GET"},
+        {TypeKind::Vector, "add", 1, "VEC_ADD"},
+        {TypeKind::Vector, "subtract", 1, "VEC_SUB"},
+        {TypeKind::Vector, "scale", 1, "VEC_SCALE"},
+        {TypeKind::Vector, "dot", 1, "VEC_DOT"},
+        {TypeKind::Vector, "cross", 1, "VEC_CROSS"},
+        {TypeKind::Vector, "magnitude", 0, "VEC_MAG"},
+        {TypeKind::Vector, "normalize", 0, "VEC_NORM"},
+        {TypeKind::Vector, "distance", 1, "VEC_DISTANCE"},
+        {TypeKind::Vector, "angle", 1, "VEC_ANGLE"},
+        {TypeKind::Vector, "project", 1, "VEC_PROJECT"},
+        {TypeKind::Vector, "reflect", 1, "VEC_REFLECT"},
+        {TypeKind::Matrix, "rows", 0, "MAT_ROWS"},
+        {TypeKind::Matrix, "cols", 0, "MAT_COLS"},
+        {TypeKind::Matrix, "get", 1, "MAT_GET"},
+        {TypeKind::Matrix, "add", 1, "MAT_ADD"},
+        {TypeKind::Matrix, "subtract", 1, "MAT_SUB"},
+        {TypeKind::Matrix, "multiply", 1, "MAT_MUL"},
+        {TypeKind::Matrix, "scale", 1, "MAT_SCALE"},
+        {TypeKind::Matrix, "transpose", 0, "MAT_TRANSPOSE"},
+        {TypeKind::Matrix, "determinant", 0, "MAT_DET"},
+        {TypeKind::Matrix, "inverse", 0, "MAT_INV"},
+        {TypeKind::Matrix, "rank", 0, "MAT_RANK"},
+        {TypeKind::Matrix, "trace", 0, "MAT_TRACE"},
+        {TypeKind::Matrix, "rref", 0, "MAT_RREF"},
+    };
+
+    const TypeKind normalized = lowered_receiver_kind(kind);
+    for (const LoweredExtensionMethod& method : methods) {
+        if (method.kind == normalized && method.member == member && method.arity == arity) {
+            return &method;
+        }
+    }
+    return nullptr;
 }
 
 const RangeExpression* range_iterable(const Expression* expr) {
@@ -168,6 +372,15 @@ Type iterable_element_type(const Type& iterable) {
     if ((iterable.kind == TypeKind::List || iterable.kind == TypeKind::Set) && !iterable.arguments.empty()) {
         return iterable.arguments.front();
     }
+    if (iterable.kind == TypeKind::Tuple && !iterable.arguments.empty()) {
+        const Type& first = iterable.arguments.front();
+        for (std::size_t i = 1; i < iterable.arguments.size(); i++) {
+            if (!is_assignable(first, iterable.arguments[i]) || !is_assignable(iterable.arguments[i], first)) {
+                return Type::any();
+            }
+        }
+        return first;
+    }
     if (iterable.kind == TypeKind::Map && iterable.arguments.size() >= 2) {
         return iterable.arguments[1];
     }
@@ -175,6 +388,52 @@ Type iterable_element_type(const Type& iterable) {
         return Type::primitive(TypeKind::Float);
     }
     return Type::any();
+}
+
+const Symbol* struct_symbol(const SemanticResult& semantics, const std::string& name) {
+    const Symbol* symbol = semantics.symbols.resolve_global(name);
+    return symbol != nullptr && symbol->kind == SymbolKind::Struct ? symbol : nullptr;
+}
+
+const StructFieldSymbol* find_struct_field(const SemanticResult& semantics,
+                                           const std::string& type_name,
+                                           const std::string& field_name) {
+    std::unordered_set<std::string> seen;
+    std::string current = type_name;
+    while (!current.empty() && seen.insert(current).second) {
+        const Symbol* st = struct_symbol(semantics, current);
+        if (st == nullptr) {
+            return nullptr;
+        }
+        for (const StructFieldSymbol& field : st->fields) {
+            if (field.name == field_name) {
+                return &field;
+            }
+        }
+        current = st->parent_struct;
+    }
+    return nullptr;
+}
+
+const Symbol* find_struct_method(const SemanticResult& semantics,
+                                 const std::string& type_name,
+                                 const std::string& method_name,
+                                 bool static_method) {
+    std::unordered_set<std::string> seen;
+    std::string current = type_name;
+    while (!current.empty() && seen.insert(current).second) {
+        const std::string qualified = current + "." + method_name;
+        const Symbol* method = semantics.symbols.resolve_global(qualified);
+        if (method != nullptr && method->kind == SymbolKind::Function && method->static_method == static_method) {
+            return method;
+        }
+        const Symbol* st = struct_symbol(semantics, current);
+        if (st == nullptr) {
+            return nullptr;
+        }
+        current = st->parent_struct;
+    }
+    return nullptr;
 }
 
 class BytecodeEmitter {
@@ -205,6 +464,9 @@ public:
                 emit_namespace_functions(*ns, "");
             }
         }
+        for (const auto& [name, fn] : lambdas_) {
+            emit_function_expression(*fn, name);
+        }
         result_.bytecode = render_ir_module(result_.module);
         return std::move(result_);
     }
@@ -226,6 +488,124 @@ private:
             } else if (auto* ns = dynamic_cast<NamespaceDeclaration*>(declaration.get())) {
                 namespaces_[ns->name] = ns;
             }
+            collect_lambdas_in_statement(declaration.get());
+        }
+    }
+
+    void collect_lambdas_in_statement(const Statement* statement) {
+        if (statement == nullptr) {
+            return;
+        }
+        if (auto* var = dynamic_cast<const VariableDeclaration*>(statement)) {
+            collect_lambdas_in_expression(var->initializer.get());
+        } else if (auto* fn = dynamic_cast<const FunctionDeclaration*>(statement)) {
+            collect_lambdas_in_statement(fn->body.get());
+        } else if (auto* st = dynamic_cast<const StructDeclaration*>(statement)) {
+            for (const auto& field : st->fields) {
+                collect_lambdas_in_expression(field->default_value.get());
+            }
+            for (const auto& method : st->methods) {
+                if (method->function) {
+                    collect_lambdas_in_statement(method->function->body.get());
+                }
+            }
+        } else if (auto* ns = dynamic_cast<const NamespaceDeclaration*>(statement)) {
+            for (const auto& declaration : ns->declarations) {
+                collect_lambdas_in_statement(declaration.get());
+            }
+        } else if (auto* block = dynamic_cast<const BlockStatement*>(statement)) {
+            for (const auto& child : block->statements) {
+                collect_lambdas_in_statement(child.get());
+            }
+        } else if (auto* ret = dynamic_cast<const ReturnStatement*>(statement)) {
+            collect_lambdas_in_expression(ret->value.get());
+        } else if (auto* loop = dynamic_cast<const ForInStatement*>(statement)) {
+            collect_lambdas_in_expression(loop->iterable.get());
+            collect_lambdas_in_statement(loop->body.get());
+            collect_lambdas_in_statement(loop->else_branch.get());
+        } else if (auto* branch = dynamic_cast<const IfStatement*>(statement)) {
+            collect_lambdas_in_expression(branch->condition.get());
+            collect_lambdas_in_statement(branch->then_branch.get());
+            collect_lambdas_in_statement(branch->else_branch.get());
+        } else if (auto* loop = dynamic_cast<const WhileStatement*>(statement)) {
+            collect_lambdas_in_expression(loop->condition.get());
+            collect_lambdas_in_statement(loop->body.get());
+            collect_lambdas_in_statement(loop->else_branch.get());
+        } else if (auto* loop = dynamic_cast<const DoWhileStatement*>(statement)) {
+            collect_lambdas_in_statement(loop->body.get());
+            collect_lambdas_in_expression(loop->condition.get());
+            collect_lambdas_in_statement(loop->else_branch.get());
+        } else if (auto* thrown = dynamic_cast<const ThrowStatement*>(statement)) {
+            collect_lambdas_in_expression(thrown->value.get());
+        } else if (auto* handled = dynamic_cast<const TryStatement*>(statement)) {
+            collect_lambdas_in_statement(handled->body.get());
+            collect_lambdas_in_statement(handled->catch_body.get());
+            collect_lambdas_in_statement(handled->finally_body.get());
+        } else if (auto* expr = dynamic_cast<const ExpressionStatement*>(statement)) {
+            collect_lambdas_in_expression(expr->expression.get());
+        }
+    }
+
+    void collect_lambdas_in_expression(const Expression* expression) {
+        if (expression == nullptr) {
+            return;
+        }
+        if (auto* unary = dynamic_cast<const UnaryExpression*>(expression)) {
+            collect_lambdas_in_expression(unary->operand.get());
+        } else if (auto* binary = dynamic_cast<const BinaryExpression*>(expression)) {
+            collect_lambdas_in_expression(binary->left.get());
+            collect_lambdas_in_expression(binary->right.get());
+        } else if (auto* assignment = dynamic_cast<const AssignmentExpression*>(expression)) {
+            collect_lambdas_in_expression(assignment->target.get());
+            collect_lambdas_in_expression(assignment->value.get());
+        } else if (auto* call = dynamic_cast<const CallExpression*>(expression)) {
+            collect_lambdas_in_expression(call->callee.get());
+            for (const CallArgument& argument : call->arguments) {
+                collect_lambdas_in_expression(argument.value.get());
+            }
+        } else if (auto* fn = dynamic_cast<const FunctionExpression*>(expression)) {
+            lambdas_[fn->generated_name] = fn;
+            collect_lambdas_in_statement(fn->body.get());
+        } else if (auto* member = dynamic_cast<const MemberExpression*>(expression)) {
+            collect_lambdas_in_expression(member->object.get());
+        } else if (auto* index = dynamic_cast<const IndexExpression*>(expression)) {
+            collect_lambdas_in_expression(index->object.get());
+            collect_lambdas_in_expression(index->index.get());
+        } else if (auto* list = dynamic_cast<const ListExpression*>(expression)) {
+            for (const auto& element : list->elements) {
+                collect_lambdas_in_expression(element.get());
+            }
+            collect_lambdas_in_expression(list->generator_iterable.get());
+            collect_lambdas_in_expression(list->generator_filter.get());
+        } else if (auto* map = dynamic_cast<const MapExpression*>(expression)) {
+            for (const MapEntry& entry : map->entries) {
+                collect_lambdas_in_expression(entry.key.get());
+                collect_lambdas_in_expression(entry.value.get());
+            }
+            collect_lambdas_in_expression(map->generator_iterable.get());
+            collect_lambdas_in_expression(map->generator_filter.get());
+        } else if (auto* set = dynamic_cast<const SetExpression*>(expression)) {
+            for (const auto& element : set->elements) {
+                collect_lambdas_in_expression(element.get());
+            }
+            collect_lambdas_in_expression(set->generator_iterable.get());
+            collect_lambdas_in_expression(set->generator_filter.get());
+        } else if (auto* vec = dynamic_cast<const VectorExpression*>(expression)) {
+            for (const auto& element : vec->elements) {
+                collect_lambdas_in_expression(element.get());
+            }
+            collect_lambdas_in_expression(vec->generator_iterable.get());
+            collect_lambdas_in_expression(vec->generator_filter.get());
+        } else if (auto* mat = dynamic_cast<const MatrixExpression*>(expression)) {
+            for (const auto& row : mat->rows) {
+                collect_lambdas_in_expression(row.get());
+            }
+            collect_lambdas_in_expression(mat->generator_iterable.get());
+            collect_lambdas_in_expression(mat->generator_filter.get());
+        } else if (auto* range = dynamic_cast<const RangeExpression*>(expression)) {
+            collect_lambdas_in_expression(range->start.get());
+            collect_lambdas_in_expression(range->end.get());
+            collect_lambdas_in_expression(range->step.get());
         }
     }
 
@@ -320,14 +700,40 @@ private:
         return nullptr;
     }
 
+    const Binding* resolve(const FunctionContext& ctx, const std::string& name) const {
+        for (auto it = ctx.scopes.rbegin(); it != ctx.scopes.rend(); ++it) {
+            auto binding = it->find(name);
+            if (binding != it->end()) {
+                return &binding->second;
+            }
+        }
+        return nullptr;
+    }
+
     Type resolve_type_ref(const TypeRef& ref) const {
+        if (!ref.union_members.empty()) {
+            std::vector<Type> members;
+            members.reserve(ref.union_members.size());
+            for (const TypeRef& member : ref.union_members) {
+                members.push_back(resolve_type_ref(member));
+            }
+            Type out = Type::union_type(std::move(members));
+            out.optional = ref.optional;
+            return out;
+        }
+
         if (auto alias = semantics_.type_aliases.find(ref.name); alias != semantics_.type_aliases.end()) {
             Type out = alias->second;
             out.optional = out.optional || ref.optional;
             return out;
         }
         Type resolved = type_from_ref(ref);
-        if (resolved.kind == TypeKind::List && !ref.generic_arguments.empty()) {
+        if (resolved.kind == TypeKind::Tuple) {
+            resolved.arguments.clear();
+            for (const TypeRef& element : ref.generic_arguments) {
+                resolved.arguments.push_back(resolve_type_ref(element));
+            }
+        } else if (resolved.kind == TypeKind::List && !ref.generic_arguments.empty()) {
             resolved.arguments.clear();
             resolved.arguments.push_back(resolve_type_ref(ref.generic_arguments.front()));
         } else if (resolved.kind == TypeKind::Map) {
@@ -360,14 +766,16 @@ private:
             if (Binding* binding = resolve(ctx, ident->name)) {
                 return binding->type;
             }
-            if (const Symbol* symbol = resolve_bare_escaping_function(ident->name)) {
-                return symbol->type;
+            if (const Symbol* symbol = semantics_.symbols.resolve_global(ident->name);
+                symbol != nullptr && symbol->kind == SymbolKind::Function) {
+                return Type::function();
             }
         }
         if (auto* literal = dynamic_cast<const LiteralExpression*>(expr)) {
             switch (literal->token.kind) {
                 case TokenKind::Integer: return Type::primitive(TypeKind::Integer);
                 case TokenKind::Float: return Type::primitive(TypeKind::Float);
+                case TokenKind::Char: return Type::primitive(TypeKind::Character);
                 case TokenKind::String: return Type::primitive(TypeKind::String);
                 case TokenKind::KeywordTrue:
                 case TokenKind::KeywordFalse:
@@ -378,7 +786,18 @@ private:
                     break;
             }
         }
+        if (dynamic_cast<const FunctionExpression*>(expr)) {
+            return Type::function();
+        }
         if (auto* member = dynamic_cast<const MemberExpression*>(expr)) {
+            const std::string name = dotted_name(member);
+            if (const Symbol* symbol = semantics_.symbols.resolve_global(name);
+                symbol != nullptr && symbol->kind == SymbolKind::Function) {
+                return Type::function();
+            }
+            if (io_callable_target(name).has_value()) {
+                return Type::function();
+            }
             Type object = expression_type(ctx, member->object.get());
             if (std::optional<std::string> extension_ns = extension_namespace_for_type(object)) {
                 if (const Symbol* property = semantics_.symbols.resolve_global(*extension_ns + "." + member->member);
@@ -389,15 +808,10 @@ private:
                 }
             }
             if (object.kind == TypeKind::Struct) {
-                const Symbol* st = semantics_.symbols.resolve_global(object.name);
-                if (st != nullptr) {
-                    for (const StructFieldSymbol& field : st->fields) {
-                        if (field.name == member->member) {
-                            return field.type;
-                        }
-                    }
+                if (const StructFieldSymbol* field = find_struct_field(semantics_, object.name, member->member)) {
+                    return field->type;
                 }
-                if (const Symbol* property = semantics_.symbols.resolve_global(object.name + "." + member->member);
+                if (const Symbol* property = find_struct_method(semantics_, object.name, member->member, false);
                     property != nullptr &&
                     property->kind == SymbolKind::Function &&
                     property->property_method &&
@@ -420,13 +834,24 @@ private:
             if (list->generator_iterable && !list->elements.empty()) {
                 return Type::list(expression_type(ctx, list->elements.front().get()));
             }
-            return Type::list();
+            if (list->elements.empty()) {
+                return Type::list();
+            }
+            std::vector<Type> elements;
+            elements.reserve(list->elements.size());
+            for (const auto& element : list->elements) {
+                elements.push_back(expression_type(ctx, element.get()));
+            }
+            return Type::tuple(std::move(elements));
         }
         return Type::any();
     }
 
     Type call_expression_type(FunctionContext& ctx, const CallExpression& call) {
-        const std::string callee = dotted_name(call.callee.get());
+        const std::string callee = callable_target_name(ctx, call.callee.get());
+        if (lambdas_.contains(callee)) {
+            return Type::any();
+        }
         if (auto* member = dynamic_cast<const MemberExpression*>(call.callee.get())) {
             const std::string owner = dotted_name(member->object.get());
             const Symbol* owner_symbol = semantics_.symbols.resolve_global(owner);
@@ -438,7 +863,7 @@ private:
 
             Type object_type = expression_type(ctx, member->object.get());
             if (object_type.kind == TypeKind::Struct) {
-                if (const Symbol* method = resolve_call_symbol(object_type.name + "." + member->member, call, true)) {
+                if (const Symbol* method = find_struct_method(semantics_, object_type.name, member->member, false)) {
                     return method->type;
                 }
             }
@@ -479,7 +904,8 @@ private:
     }
 
     void emit_type_hint(FunctionContext& ctx, std::size_t target_slot, const Type& type) {
-        if (type.kind == TypeKind::Unknown || type.kind == TypeKind::Any || type.kind == TypeKind::Void) {
+        if (type.kind == TypeKind::Unknown || type.kind == TypeKind::Any ||
+            type.kind == TypeKind::Void || type.kind == TypeKind::Union) {
             return;
         }
         emit_op(ctx, "TYPE_HINT", {slot(target_slot), string_immediate(type_to_bytecode_name(type))});
@@ -495,6 +921,38 @@ private:
                 ensure_namespace(ctx, ns->name);
             }
         }
+
+        const std::vector<const Symbol*> deferred_functions = entry_defer_functions();
+        const Symbol* entry_function = explicit_entry_function();
+        if (!deferred_functions.empty()) {
+            const std::string defer_label = make_label(ctx, "defer_exit");
+            emit_op(ctx, "TRY", {defer_label});
+            emit_top_level_runtime(ctx);
+            if (entry_function != nullptr) {
+                emit_op(ctx, "CALL", {entry_function->emitted_name});
+            }
+            emit_op(ctx, "END_TRY");
+            emit_deferred_calls(ctx, deferred_functions);
+            emit_op(ctx, "HALT");
+            emit_label(ctx, defer_label);
+            emit_op(ctx, "CATCH");
+            std::size_t error_slot = temp_slot(ctx);
+            emit_op(ctx, "ERR_GET", {slot(error_slot)});
+            emit_deferred_calls(ctx, deferred_functions);
+            emit_op(ctx, "THROW", {slot(error_slot)});
+            result_.module.functions.push_back(std::move(ctx.function));
+            return;
+        }
+
+        emit_top_level_runtime(ctx);
+        if (entry_function != nullptr) {
+            emit_op(ctx, "CALL", {entry_function->emitted_name});
+        }
+        emit_op(ctx, "HALT");
+        result_.module.functions.push_back(std::move(ctx.function));
+    }
+
+    void emit_top_level_runtime(FunctionContext& ctx) {
         for (const auto& declaration : program_.declarations) {
             if (dynamic_cast<FunctionDeclaration*>(declaration.get()) ||
                 dynamic_cast<StructDeclaration*>(declaration.get()) ||
@@ -508,8 +966,44 @@ private:
             }
             emit_statement(ctx, *declaration);
         }
-        emit_op(ctx, "HALT");
-        result_.module.functions.push_back(std::move(ctx.function));
+    }
+
+    const Symbol* explicit_entry_function() const {
+        for (const auto& declaration : program_.declarations) {
+            auto* fn = dynamic_cast<FunctionDeclaration*>(declaration.get());
+            if (fn == nullptr || !has_decorator(fn->decorators, "entry")) {
+                continue;
+            }
+            const Symbol* symbol = semantics_.symbols.resolve_global(fn->name);
+            if (symbol != nullptr && symbol->kind == SymbolKind::Function && symbol->entry) {
+                return symbol;
+            }
+        }
+        return nullptr;
+    }
+
+    std::vector<const Symbol*> entry_defer_functions() const {
+        std::vector<const Symbol*> deferred;
+        for (auto it = program_.declarations.rbegin(); it != program_.declarations.rend(); ++it) {
+            auto* fn = dynamic_cast<const FunctionDeclaration*>(it->get());
+            if (fn == nullptr || !has_decorator(fn->decorators, "defer")) {
+                continue;
+            }
+            if (const Symbol* symbol = semantics_.symbols.resolve_global(fn->name);
+                symbol != nullptr && symbol->kind == SymbolKind::Function && symbol->deferred) {
+                deferred.push_back(symbol);
+            }
+        }
+        return deferred;
+    }
+
+    void emit_deferred_calls(FunctionContext& ctx, const std::vector<const Symbol*>& deferred_functions) {
+        for (const Symbol* symbol : deferred_functions) {
+            if (symbol == nullptr) {
+                continue;
+            }
+            emit_op(ctx, "CALL", {symbol->emitted_name});
+        }
     }
 
     void emit_type_aliases(FunctionContext& ctx) {
@@ -535,14 +1029,16 @@ private:
         ctx.function.name = !forced_name.empty() ? forced_name :
                             (fn_symbol == nullptr ? mangle_function_name(fn.name) : fn_symbol->emitted_name);
         ctx.function.entry = false;
+        ctx.function.documentation = to_ir_documentation(fn.documentation);
 
         std::size_t arg_index = 0;
+        std::optional<std::size_t> self_slot;
         if (!self_type.empty()) {
-            std::size_t self_slot = allocate_slot(ctx);
-            declare(ctx, "self", Binding{self_slot, Type::struct_type(self_type), true});
-            emit_op(ctx, "SELF", {slot(self_slot)});
-            emit_type_hint(ctx, self_slot, Type::struct_type(self_type));
-            emit_op(ctx, "IMM", {slot(self_slot)});
+            self_slot = allocate_slot(ctx);
+            declare(ctx, "self", Binding{*self_slot, Type::struct_type(self_type), true});
+            emit_op(ctx, "SELF", {slot(*self_slot)});
+            emit_type_hint(ctx, *self_slot, Type::struct_type(self_type));
+            emit_op(ctx, "IMM", {slot(*self_slot)});
             arg_index = 1;
         }
 
@@ -585,6 +1081,32 @@ private:
             emit_op(ctx, "IMM", {slot(param_slot)});
         }
 
+        if (fn.body) {
+            for (const auto& statement : fn.body->statements) {
+                emit_statement(ctx, *statement);
+            }
+        }
+        if (self_slot.has_value() && has_decorator(fn.decorators, "constructor")) {
+            emit_op(ctx, "RET", {slot(*self_slot)});
+        }
+        emit_op(ctx, "RET");
+        result_.module.functions.push_back(std::move(ctx.function));
+    }
+
+    void emit_function_expression(const FunctionExpression& fn, const std::string& name) {
+        FunctionContext ctx;
+        ctx.function.name = name;
+        ctx.function.entry = false;
+        std::size_t arg_index = 0;
+        for (std::size_t i = 0; i < fn.parameters.size(); i++) {
+            const Parameter& parameter = fn.parameters[i];
+            Type type = parameter.type ? resolve_type_ref(*parameter.type) : Type::any();
+            std::size_t param_slot = allocate_slot(ctx);
+            declare(ctx, parameter.name, Binding{param_slot, type, true});
+            emit_op(ctx, "ARG_GET", {slot(param_slot), integer_immediate(static_cast<std::int64_t>(arg_index++))});
+            emit_type_hint(ctx, param_slot, type);
+            emit_op(ctx, "IMM", {slot(param_slot)});
+        }
         if (fn.body) {
             for (const auto& statement : fn.body->statements) {
                 emit_statement(ctx, *statement);
@@ -666,8 +1188,11 @@ private:
         Type declared = var.type ? resolve_type_ref(*var.type) :
                         (var.initializer ? expression_type(ctx, var.initializer.get()) : Type::any());
         std::size_t var_slot = allocate_slot(ctx);
-        declare(ctx, var.name, Binding{var_slot, declared, var.immutable});
-        std::string value = var.initializer ? emit_expression(ctx, *var.initializer) : "#null";
+        const std::string callable_target = var.initializer ? resolve_function_reference(ctx, *var.initializer) : "";
+        declare(ctx, var.name, Binding{var_slot, declared, var.immutable, callable_target, has_decorator(var.decorators, "omitDir")});
+        std::string value = callable_target.empty()
+                                ? (var.initializer ? emit_expression(ctx, *var.initializer) : "#null")
+                                : "#null";
         emit_op(ctx, "STORE", {slot(var_slot), value});
         emit_type_hint(ctx, var_slot, declared);
         if (var.immutable) {
@@ -837,17 +1362,15 @@ private:
         SourceRangeScope source_scope(ctx, expr);
         if (auto* ident = dynamic_cast<const IdentifierExpression*>(&expr)) {
             if (Binding* binding = resolve(ctx, ident->name)) {
+                if (!binding->callable_target.empty()) {
+                    diagnostic(*ident, "Function reference `" + ident->name + "` cannot be used as a runtime value here");
+                    return "#null";
+                }
                 return slot(binding->slot);
             }
             if (const Symbol* symbol = semantics_.symbols.resolve_global(ident->name);
                 symbol != nullptr && symbol->kind == SymbolKind::Namespace) {
                 return slot(ensure_namespace(ctx, ident->name));
-            }
-            if (const Symbol* escaping = resolve_bare_escaping_function(ident->name)) {
-                emit_op(ctx, "CALL", {escaping->emitted_name});
-                std::size_t out = temp_slot(ctx);
-                emit_op(ctx, "POP", {slot(out)});
-                return slot(out);
             }
             diagnostic(*ident, "Unknown identifier during emission: " + ident->name);
             return "#null";
@@ -866,6 +1389,10 @@ private:
         }
         if (auto* call = dynamic_cast<const CallExpression*>(&expr)) {
             return emit_call(ctx, *call);
+        }
+        if (auto* fn = dynamic_cast<const FunctionExpression*>(&expr)) {
+            diagnostic(*fn, "Inline functions cannot be materialized as runtime values here");
+            return "#null";
         }
         if (auto* member = dynamic_cast<const MemberExpression*>(&expr)) {
             return emit_member(ctx, *member);
@@ -901,6 +1428,8 @@ private:
                 return "#" + literal.token.lexeme;
             case TokenKind::String:
                 return string_immediate(literal.token.lexeme);
+            case TokenKind::Char:
+                return char_immediate(literal.token.lexeme);
             case TokenKind::KeywordTrue:
                 return "#true";
             case TokenKind::KeywordFalse:
@@ -1029,6 +1558,18 @@ private:
             if (property != nullptr &&
                 property->kind == SymbolKind::Function &&
                 property->property_method) {
+                if (property->lowered) {
+                    const LoweredExtensionMethod* lowered =
+                        find_lowered_extension_method(object_type.kind, member.member, 0);
+                    if (lowered != nullptr) {
+                        if (lowered->returns_receiver) {
+                            return object;
+                        }
+                        std::size_t out = temp_slot(ctx);
+                        emit_op(ctx, std::string(lowered->opcode), {slot(out), object});
+                        return slot(out);
+                    }
+                }
                 emit_op(ctx, "ARG", {object});
                 emit_op(ctx, "CALL", {property->emitted_name});
                 std::size_t out = temp_slot(ctx);
@@ -1037,7 +1578,7 @@ private:
             }
         }
         if (object_type.kind == TypeKind::Struct) {
-            const Symbol* method = semantics_.symbols.resolve_global(object_type.name + "." + member.member);
+            const Symbol* method = find_struct_method(semantics_, object_type.name, member.member, false);
             if (method != nullptr && method->kind == SymbolKind::Function &&
                 method->property_method && !method->static_method) {
                 std::size_t out = temp_slot(ctx);
@@ -1062,7 +1603,7 @@ private:
     }
 
     std::string emit_call(FunctionContext& ctx, const CallExpression& call) {
-        const std::string callee = dotted_name(call.callee.get());
+        const std::string callee = callable_target_name(ctx, call.callee.get());
         if (callee == "System.out.print" || callee == "System.out.printLn") {
             std::string arg = call.arguments.empty() ? "#null" : emit_call_argument_value(ctx, call.arguments.front());
             emit_op(ctx, callee.ends_with("printLn") ? "PRINTLN" : "PRINT", {arg});
@@ -1074,11 +1615,26 @@ private:
         if (callee == "bytecode" || callee == "bytecodeVoid") {
             return emit_bytecode_intrinsic(ctx, call, callee == "bytecodeVoid");
         }
+        if (callee == "dir") {
+            return emit_dir_call(ctx, call);
+        }
+        if (lambdas_.contains(callee)) {
+            emit_pending_call_arguments(ctx, call);
+            emit_op(ctx, "CALL", {callee});
+            std::size_t out = temp_slot(ctx);
+            emit_op(ctx, "POP", {slot(out)});
+            return slot(out);
+        }
         if (std::optional<std::string> static_call = emit_struct_static_call(ctx, call, callee)) {
             return *static_call;
         }
         if (std::optional<std::string> namespace_call = emit_namespace_call(ctx, call, callee)) {
             return *namespace_call;
+        }
+        if (auto* member = dynamic_cast<MemberExpression*>(call.callee.get())) {
+            if (std::optional<std::string> collection_call = emit_collection_callback_method_call(ctx, call, *member)) {
+                return *collection_call;
+            }
         }
         if (auto* member = dynamic_cast<MemberExpression*>(call.callee.get())) {
             if (std::optional<std::string> extension_call = emit_extension_method_call(ctx, call, *member)) {
@@ -1113,6 +1669,19 @@ private:
                 return emit_struct_constructor(ctx, *symbol, call);
             }
             if (symbol->kind == SymbolKind::Function) {
+                if (symbol->lowered) {
+                    const LoweredFunction* lowered = find_lowered_function(symbol->name, call.arguments.size());
+                    if (lowered != nullptr && expect_argument_count(call, symbol->name, lowered->arity)) {
+                        std::vector<std::string> operands;
+                        const std::size_t out = temp_slot(ctx);
+                        operands.push_back(slot(out));
+                        for (const CallArgument& argument : call.arguments) {
+                            operands.push_back(emit_call_argument_value(ctx, argument));
+                        }
+                        emit_op(ctx, std::string(lowered->opcode), operands);
+                        return slot(out);
+                    }
+                }
                 emit_pending_call_arguments(ctx, call);
                 emit_op(ctx, "CALL", {symbol->emitted_name});
                 std::size_t out = temp_slot(ctx);
@@ -1154,6 +1723,28 @@ private:
         if (symbol == nullptr || symbol->kind != SymbolKind::Function) {
             return std::nullopt;
         }
+        if (symbol->lowered) {
+            const LoweredExtensionMethod* lowered =
+                find_lowered_extension_method(object_type.kind, member.member, call.arguments.size());
+            if (lowered != nullptr) {
+                if (!expect_argument_count(call, method_name, lowered->arity)) {
+                    return std::string("#null");
+                }
+                const std::string receiver = member.object ? emit_expression(ctx, *member.object) : "#null";
+                if (lowered->returns_receiver) {
+                    return receiver;
+                }
+                std::vector<std::string> operands;
+                const std::size_t out = temp_slot(ctx);
+                operands.push_back(slot(out));
+                operands.push_back(receiver);
+                for (const CallArgument& argument : call.arguments) {
+                    operands.push_back(emit_call_argument_value(ctx, argument));
+                }
+                emit_op(ctx, std::string(lowered->opcode), operands);
+                return slot(out);
+            }
+        }
         emit_op(ctx, "ARG", {member.object ? emit_expression(ctx, *member.object) : "#null"});
         emit_pending_call_arguments(ctx, call);
         emit_op(ctx, "CALL", {symbol->emitted_name});
@@ -1189,6 +1780,7 @@ private:
 
         switch (object_type.kind) {
             case TypeKind::List:
+            case TypeKind::Tuple:
                 if (member.member == "push" && expect_argument_count(call, "List.push", 1)) {
                     emit_op(ctx, "LIST_PUSH", {target, arg(0)});
                     return target;
@@ -1304,24 +1896,6 @@ private:
         return overload_it->second.empty() ? nullptr : &overload_it->second.front();
     }
 
-    const Symbol* resolve_bare_escaping_function(const std::string& name) const {
-        auto overload_it = semantics_.function_overloads.find(name);
-        if (overload_it != semantics_.function_overloads.end()) {
-            for (const Symbol& overload : overload_it->second) {
-                if (overload.escaping && can_call_without_arguments(overload)) {
-                    return &overload;
-                }
-            }
-            return nullptr;
-        }
-        const Symbol* symbol = semantics_.symbols.resolve_global(name);
-        if (symbol != nullptr && symbol->kind == SymbolKind::Function &&
-            symbol->escaping && can_call_without_arguments(*symbol)) {
-            return symbol;
-        }
-        return nullptr;
-    }
-
     std::optional<int> call_match_score(const Symbol& symbol,
                                         const CallExpression& call,
                                         bool skip_implicit_receiver = false) const {
@@ -1390,6 +1964,392 @@ private:
         return score;
     }
 
+    std::string resolve_function_reference(FunctionContext& ctx, const Expression& expr) const {
+        if (auto* fn = dynamic_cast<const FunctionExpression*>(&expr)) {
+            return fn->generated_name;
+        }
+        if (auto* ident = dynamic_cast<const IdentifierExpression*>(&expr)) {
+            if (const Binding* binding = resolve(ctx, ident->name); binding != nullptr && !binding->callable_target.empty()) {
+                return binding->callable_target;
+            }
+            if (const Symbol* symbol = semantics_.symbols.resolve_global(ident->name);
+                symbol != nullptr && symbol->kind == SymbolKind::Function) {
+                return ident->name;
+            }
+        }
+        if (auto* member = dynamic_cast<const MemberExpression*>(&expr)) {
+            const std::string name = dotted_name(member);
+            if (const Symbol* symbol = semantics_.symbols.resolve_global(name);
+                symbol != nullptr && symbol->kind == SymbolKind::Function) {
+                return name;
+            }
+            if (std::optional<std::string> io = io_callable_target(name)) {
+                return *io;
+            }
+        }
+        return "";
+    }
+
+    std::string callable_target_name(FunctionContext& ctx, const Expression* expr) const {
+        if (expr != nullptr) {
+            if (auto target = resolve_function_reference(ctx, *expr); !target.empty()) {
+                return target;
+            }
+        }
+        return dotted_name(expr);
+    }
+
+    std::vector<std::string> dir_entries_for_scope(FunctionContext& ctx) const {
+        std::set<std::string> entries;
+        for (const auto& [name, overloads] : semantics_.function_overloads) {
+            if (name.find('.') == std::string::npos) {
+                if (!overloads.empty() && std::all_of(overloads.begin(), overloads.end(), [](const Symbol& symbol) {
+                        return symbol.omit_dir;
+                    })) {
+                    continue;
+                }
+                entries.insert(name);
+            }
+        }
+        for (const auto& scope : ctx.scopes) {
+            for (const auto& [name, binding] : scope) {
+                if (!binding.callable_target.empty() && !binding.omit_dir) {
+                    entries.insert(name);
+                }
+            }
+        }
+        return {entries.begin(), entries.end()};
+    }
+
+    std::vector<std::string> dir_entries_for_type(const Type& type) const {
+        std::set<std::string> entries;
+        if (std::optional<std::string> extension_ns = extension_namespace_for_type(type)) {
+            const std::string prefix = *extension_ns + ".";
+            for (const auto& [name, overloads] : semantics_.function_overloads) {
+                if (name.rfind(prefix, 0) == 0) {
+                    if (!overloads.empty() && std::all_of(overloads.begin(), overloads.end(), [](const Symbol& symbol) {
+                            return symbol.omit_dir;
+                        })) {
+                        continue;
+                    }
+                    entries.insert(name.substr(prefix.size()));
+                }
+            }
+        }
+        if (type.kind == TypeKind::Struct) {
+            if (const Symbol* st = semantics_.symbols.resolve_global(type.name); st != nullptr) {
+                for (const StructFieldSymbol& field : st->fields) {
+                    if (field.omit_dir) {
+                        continue;
+                    }
+                    entries.insert(field.name);
+                }
+            }
+            const std::string prefix = type.name + ".";
+            for (const auto& [name, overloads] : semantics_.function_overloads) {
+                if (name.rfind(prefix, 0) == 0) {
+                    if (!overloads.empty() && std::all_of(overloads.begin(), overloads.end(), [](const Symbol& symbol) {
+                            return symbol.omit_dir;
+                        })) {
+                        continue;
+                    }
+                    entries.insert(name.substr(prefix.size()));
+                }
+            }
+        }
+        return {entries.begin(), entries.end()};
+    }
+
+    std::string emit_string_list(FunctionContext& ctx, const std::vector<std::string>& entries) {
+        std::size_t out = temp_slot(ctx);
+        emit_op(ctx, "LIST_NEW", {slot(out), "#0"});
+        for (const std::string& entry : entries) {
+            emit_op(ctx, "LIST_PUSH", {slot(out), string_immediate(entry)});
+        }
+        return slot(out);
+    }
+
+    std::string emit_dir_call(FunctionContext& ctx, const CallExpression& call) {
+        if (call.arguments.empty()) {
+            return emit_string_list(ctx, dir_entries_for_scope(ctx));
+        }
+        if (call.arguments.size() > 1) {
+            diagnostic(call, "dir expects 0 or 1 argument(s)");
+            return "#null";
+        }
+        return emit_string_list(ctx, dir_entries_for_type(expression_type(ctx, call.arguments.front().value.get())));
+    }
+
+    std::size_t callback_parameter_count(FunctionContext& ctx, const Expression& callback) const {
+        if (auto* fn = dynamic_cast<const FunctionExpression*>(&callback)) {
+            return fn->parameters.size();
+        }
+        const std::string target = resolve_function_reference(ctx, callback);
+        if (auto it = lambdas_.find(target); it != lambdas_.end()) {
+            return it->second->parameters.size();
+        }
+        auto overload_it = semantics_.function_overloads.find(target);
+        if (overload_it != semantics_.function_overloads.end() && !overload_it->second.empty()) {
+            return overload_it->second.front().parameters.size();
+        }
+        if (const Symbol* symbol = semantics_.symbols.resolve_global(target);
+            symbol != nullptr && symbol->kind == SymbolKind::Function) {
+            return symbol->parameters.size();
+        }
+        return 0;
+    }
+
+    std::string callback_target(FunctionContext& ctx, const Expression& callback, const CallExpression& call) {
+        const std::string target = resolve_function_reference(ctx, callback);
+        if (target.empty()) {
+            diagnostic(call, "Collection callback must be a named or inline function");
+        }
+        return target;
+    }
+
+    std::optional<std::string> emit_collection_callback_method_call(FunctionContext& ctx,
+                                                                    const CallExpression& call,
+                                                                    const MemberExpression& member) {
+        const Type object_type = expression_type(ctx, member.object.get());
+        if (object_type.kind == TypeKind::List || object_type.kind == TypeKind::Tuple) {
+            if (member.member == "filter") {
+                if (call.arguments.empty() || call.arguments.front().value == nullptr) {
+                    return std::string("#null");
+                }
+                return emit_list_filter(ctx, *member.object, call);
+            }
+            if (member.member == "map") {
+                if (call.arguments.empty() || call.arguments.front().value == nullptr) {
+                    return std::string("#null");
+                }
+                return emit_list_map(ctx, *member.object, call);
+            }
+            if (member.member == "reduce") {
+                if (call.arguments.empty() || call.arguments.front().value == nullptr) {
+                    return std::string("#null");
+                }
+                return emit_list_reduce(ctx, *member.object, call);
+            }
+        }
+        if (object_type.kind == TypeKind::Vector) {
+            if (member.member == "filter") {
+                if (call.arguments.empty() || call.arguments.front().value == nullptr) {
+                    return std::string("#null");
+                }
+                return emit_vector_filter(ctx, *member.object, call);
+            }
+            if (member.member == "map") {
+                if (call.arguments.empty() || call.arguments.front().value == nullptr) {
+                    return std::string("#null");
+                }
+                return emit_vector_map(ctx, *member.object, call);
+            }
+            if (member.member == "reduce") {
+                if (call.arguments.empty() || call.arguments.front().value == nullptr) {
+                    return std::string("#null");
+                }
+                return emit_vector_reduce(ctx, *member.object, call);
+            }
+        }
+        return std::nullopt;
+    }
+
+    std::string emit_list_filter(FunctionContext& ctx, const Expression& source, const CallExpression& call) {
+        const std::string target_name = callback_target(ctx, *call.arguments.front().value, call);
+        const std::size_t callback_arity = callback_parameter_count(ctx, *call.arguments.front().value);
+        const std::string input = emit_expression(ctx, source);
+        std::size_t out = temp_slot(ctx);
+        std::size_t idx = temp_slot(ctx);
+        std::size_t len = temp_slot(ctx);
+        std::size_t item = temp_slot(ctx);
+        std::size_t pred = temp_slot(ctx);
+        emit_op(ctx, "LIST_NEW", {slot(out), "#0"});
+        emit_op(ctx, "STORE", {slot(idx), "#0"});
+        emit_op(ctx, "LIST_LEN", {slot(len), input});
+        const std::string loop = make_label(ctx, "list_filter");
+        const std::string skip = make_label(ctx, "list_filter_skip");
+        const std::string end = make_label(ctx, "list_filter_end");
+        emit_label(ctx, loop);
+        emit_op(ctx, "JMP_GTE", {end, slot(idx), slot(len)});
+        emit_op(ctx, "LIST_GET", {slot(item), input, slot(idx)});
+        emit_op(ctx, "ARG", {slot(item)});
+        if (callback_arity >= 2) {
+            emit_op(ctx, "ARG", {slot(idx)});
+        }
+        emit_op(ctx, "CALL", {target_name});
+        emit_op(ctx, "POP", {slot(pred)});
+        emit_op(ctx, "JMP_IF_NOT", {skip, slot(pred)});
+        emit_op(ctx, "LIST_PUSH", {slot(out), slot(item)});
+        emit_label(ctx, skip);
+        emit_op(ctx, "INC", {slot(idx), slot(idx)});
+        emit_op(ctx, "JMP", {loop});
+        emit_label(ctx, end);
+        return slot(out);
+    }
+
+    std::string emit_list_map(FunctionContext& ctx, const Expression& source, const CallExpression& call) {
+        const std::string target_name = callback_target(ctx, *call.arguments.front().value, call);
+        const std::size_t callback_arity = callback_parameter_count(ctx, *call.arguments.front().value);
+        const std::string input = emit_expression(ctx, source);
+        std::size_t out = temp_slot(ctx);
+        std::size_t idx = temp_slot(ctx);
+        std::size_t len = temp_slot(ctx);
+        std::size_t item = temp_slot(ctx);
+        std::size_t mapped = temp_slot(ctx);
+        emit_op(ctx, "LIST_NEW", {slot(out), "#0"});
+        emit_op(ctx, "STORE", {slot(idx), "#0"});
+        emit_op(ctx, "LIST_LEN", {slot(len), input});
+        const std::string loop = make_label(ctx, "list_map");
+        const std::string end = make_label(ctx, "list_map_end");
+        emit_label(ctx, loop);
+        emit_op(ctx, "JMP_GTE", {end, slot(idx), slot(len)});
+        emit_op(ctx, "LIST_GET", {slot(item), input, slot(idx)});
+        emit_op(ctx, "ARG", {slot(item)});
+        if (callback_arity >= 2) {
+            emit_op(ctx, "ARG", {slot(idx)});
+        }
+        emit_op(ctx, "CALL", {target_name});
+        emit_op(ctx, "POP", {slot(mapped)});
+        emit_op(ctx, "LIST_PUSH", {slot(out), slot(mapped)});
+        emit_op(ctx, "INC", {slot(idx), slot(idx)});
+        emit_op(ctx, "JMP", {loop});
+        emit_label(ctx, end);
+        return slot(out);
+    }
+
+    std::string emit_list_reduce(FunctionContext& ctx, const Expression& source, const CallExpression& call) {
+        const std::string target_name = callback_target(ctx, *call.arguments.front().value, call);
+        const std::size_t callback_arity = callback_parameter_count(ctx, *call.arguments.front().value);
+        const std::string input = emit_expression(ctx, source);
+        std::size_t idx = temp_slot(ctx);
+        std::size_t len = temp_slot(ctx);
+        std::size_t item = temp_slot(ctx);
+        std::size_t acc = temp_slot(ctx);
+        emit_op(ctx, "LIST_LEN", {slot(len), input});
+        if (call.arguments.size() >= 2 && call.arguments[1].value) {
+            emit_op(ctx, "STORE", {slot(acc), emit_call_argument_value(ctx, call.arguments[1])});
+            emit_op(ctx, "STORE", {slot(idx), "#0"});
+        } else {
+            emit_op(ctx, "STORE", {slot(idx), "#0"});
+            emit_op(ctx, "LIST_GET", {slot(acc), input, slot(idx)});
+            emit_op(ctx, "INC", {slot(idx), slot(idx)});
+        }
+        const std::string loop = make_label(ctx, "list_reduce");
+        const std::string end = make_label(ctx, "list_reduce_end");
+        emit_label(ctx, loop);
+        emit_op(ctx, "JMP_GTE", {end, slot(idx), slot(len)});
+        emit_op(ctx, "LIST_GET", {slot(item), input, slot(idx)});
+        emit_op(ctx, "ARG", {slot(acc)});
+        emit_op(ctx, "ARG", {slot(item)});
+        if (callback_arity >= 3) {
+            emit_op(ctx, "ARG", {slot(idx)});
+        }
+        emit_op(ctx, "CALL", {target_name});
+        emit_op(ctx, "POP", {slot(acc)});
+        emit_op(ctx, "INC", {slot(idx), slot(idx)});
+        emit_op(ctx, "JMP", {loop});
+        emit_label(ctx, end);
+        return slot(acc);
+    }
+
+    std::string emit_vector_filter(FunctionContext& ctx, const Expression& source, const CallExpression& call) {
+        const std::string target_name = callback_target(ctx, *call.arguments.front().value, call);
+        const std::size_t callback_arity = callback_parameter_count(ctx, *call.arguments.front().value);
+        const std::string input = emit_expression(ctx, source);
+        std::size_t out = temp_slot(ctx);
+        std::size_t idx = temp_slot(ctx);
+        std::size_t len = temp_slot(ctx);
+        std::size_t item = temp_slot(ctx);
+        std::size_t pred = temp_slot(ctx);
+        emit_op(ctx, "VEC_NEW", {slot(out), "#0"});
+        emit_op(ctx, "STORE", {slot(idx), "#0"});
+        emit_op(ctx, "VEC_LEN", {slot(len), input});
+        const std::string loop = make_label(ctx, "vector_filter");
+        const std::string skip = make_label(ctx, "vector_filter_skip");
+        const std::string end = make_label(ctx, "vector_filter_end");
+        emit_label(ctx, loop);
+        emit_op(ctx, "JMP_GTE", {end, slot(idx), slot(len)});
+        emit_op(ctx, "VEC_GET", {slot(item), input, slot(idx)});
+        emit_op(ctx, "ARG", {slot(item)});
+        if (callback_arity >= 2) {
+            emit_op(ctx, "ARG", {slot(idx)});
+        }
+        emit_op(ctx, "CALL", {target_name});
+        emit_op(ctx, "POP", {slot(pred)});
+        emit_op(ctx, "JMP_IF_NOT", {skip, slot(pred)});
+        emit_op(ctx, "VEC_PUSH", {slot(out), slot(item)});
+        emit_label(ctx, skip);
+        emit_op(ctx, "INC", {slot(idx), slot(idx)});
+        emit_op(ctx, "JMP", {loop});
+        emit_label(ctx, end);
+        return slot(out);
+    }
+
+    std::string emit_vector_map(FunctionContext& ctx, const Expression& source, const CallExpression& call) {
+        const std::string target_name = callback_target(ctx, *call.arguments.front().value, call);
+        const std::size_t callback_arity = callback_parameter_count(ctx, *call.arguments.front().value);
+        const std::string input = emit_expression(ctx, source);
+        std::size_t out = temp_slot(ctx);
+        std::size_t idx = temp_slot(ctx);
+        std::size_t len = temp_slot(ctx);
+        std::size_t item = temp_slot(ctx);
+        std::size_t mapped = temp_slot(ctx);
+        emit_op(ctx, "VEC_NEW", {slot(out), "#0"});
+        emit_op(ctx, "STORE", {slot(idx), "#0"});
+        emit_op(ctx, "VEC_LEN", {slot(len), input});
+        const std::string loop = make_label(ctx, "vector_map");
+        const std::string end = make_label(ctx, "vector_map_end");
+        emit_label(ctx, loop);
+        emit_op(ctx, "JMP_GTE", {end, slot(idx), slot(len)});
+        emit_op(ctx, "VEC_GET", {slot(item), input, slot(idx)});
+        emit_op(ctx, "ARG", {slot(item)});
+        if (callback_arity >= 2) {
+            emit_op(ctx, "ARG", {slot(idx)});
+        }
+        emit_op(ctx, "CALL", {target_name});
+        emit_op(ctx, "POP", {slot(mapped)});
+        emit_op(ctx, "VEC_PUSH", {slot(out), slot(mapped)});
+        emit_op(ctx, "INC", {slot(idx), slot(idx)});
+        emit_op(ctx, "JMP", {loop});
+        emit_label(ctx, end);
+        return slot(out);
+    }
+
+    std::string emit_vector_reduce(FunctionContext& ctx, const Expression& source, const CallExpression& call) {
+        const std::string target_name = callback_target(ctx, *call.arguments.front().value, call);
+        const std::size_t callback_arity = callback_parameter_count(ctx, *call.arguments.front().value);
+        const std::string input = emit_expression(ctx, source);
+        std::size_t idx = temp_slot(ctx);
+        std::size_t len = temp_slot(ctx);
+        std::size_t item = temp_slot(ctx);
+        std::size_t acc = temp_slot(ctx);
+        emit_op(ctx, "VEC_LEN", {slot(len), input});
+        if (call.arguments.size() >= 2 && call.arguments[1].value) {
+            emit_op(ctx, "STORE", {slot(acc), emit_call_argument_value(ctx, call.arguments[1])});
+            emit_op(ctx, "STORE", {slot(idx), "#0"});
+        } else {
+            emit_op(ctx, "STORE", {slot(idx), "#0"});
+            emit_op(ctx, "VEC_GET", {slot(acc), input, slot(idx)});
+            emit_op(ctx, "INC", {slot(idx), slot(idx)});
+        }
+        const std::string loop = make_label(ctx, "vector_reduce");
+        const std::string end = make_label(ctx, "vector_reduce_end");
+        emit_label(ctx, loop);
+        emit_op(ctx, "JMP_GTE", {end, slot(idx), slot(len)});
+        emit_op(ctx, "VEC_GET", {slot(item), input, slot(idx)});
+        emit_op(ctx, "ARG", {slot(acc)});
+        emit_op(ctx, "ARG", {slot(item)});
+        if (callback_arity >= 3) {
+            emit_op(ctx, "ARG", {slot(idx)});
+        }
+        emit_op(ctx, "CALL", {target_name});
+        emit_op(ctx, "POP", {slot(acc)});
+        emit_op(ctx, "INC", {slot(idx), slot(idx)});
+        emit_op(ctx, "JMP", {loop});
+        emit_label(ctx, end);
+        return slot(acc);
+    }
+
     std::optional<std::string> emit_struct_static_call(FunctionContext& ctx,
                                                        const CallExpression& call,
                                                        const std::string& callee) {
@@ -1399,7 +2359,7 @@ private:
         }
         const std::string owner = dotted_name(member->object.get());
         const Symbol* owner_symbol = semantics_.symbols.resolve_global(owner);
-        const Symbol* method_symbol = semantics_.symbols.resolve_global(callee);
+        const Symbol* method_symbol = find_struct_method(semantics_, owner, member->member, true);
         if (owner_symbol == nullptr || owner_symbol->kind != SymbolKind::Struct ||
             method_symbol == nullptr || method_symbol->kind != SymbolKind::Function ||
             !method_symbol->static_method) {
@@ -1608,13 +2568,81 @@ private:
     std::string emit_struct_constructor(FunctionContext& ctx, const Symbol& symbol, const CallExpression& call) {
         std::size_t def_slot = ensure_struct_def(ctx, symbol.name);
         std::size_t out = temp_slot(ctx);
+        if (symbol.constructor_method) {
+            emit_op(ctx, "STRUCT_NEW", {slot(out), slot(def_slot)});
+            emit_pending_call_arguments(ctx, call);
+            std::size_t ctor_result = temp_slot(ctx);
+            std::size_t ctor_is_null = temp_slot(ctx);
+            const std::string use_ctor_result = make_label(ctx, "ctor_result");
+            const std::string ctor_done = make_label(ctx, "ctor_done");
+            emit_op(ctx, "STRUCT_CALL", {
+                slot(ctor_result),
+                slot(out),
+                string_immediate("init"),
+            });
+            emit_op(ctx, "EQ", {slot(ctor_is_null), slot(ctor_result), "#null"});
+            emit_op(ctx, "JMP_IF_NOT", {use_ctor_result, slot(ctor_is_null)});
+            emit_op(ctx, "JMP", {ctor_done});
+            emit_label(ctx, use_ctor_result);
+            emit_op(ctx, "STORE", {slot(out), slot(ctor_result)});
+            emit_label(ctx, ctor_done);
+            return slot(out);
+        }
+        bool has_keyword_arguments = false;
+        for (const auto& arg : call.arguments) {
+            if (!arg.name.empty()) {
+                has_keyword_arguments = true;
+                break;
+            }
+        }
+        if (has_keyword_arguments) {
+            std::vector<std::optional<std::string>> field_values(symbol.fields.size());
+            std::size_t positional_index = 0;
+            for (const auto& arg : call.arguments) {
+                if (arg.name.empty()) {
+                    if (positional_index < field_values.size()) {
+                        field_values[positional_index] = emit_call_argument_value(ctx, arg);
+                    }
+                    positional_index++;
+                } else {
+                    for (std::size_t i = 0; i < symbol.fields.size(); i++) {
+                        if (symbol.fields[i].name == arg.name) {
+                            field_values[i] = emit_call_argument_value(ctx, arg);
+                            break;
+                        }
+                    }
+                }
+            }
+            std::size_t last_initialized = 0;
+            bool has_initialized_field = false;
+            auto ast_it = structs_.find(symbol.name);
+            for (std::size_t i = 0; i < symbol.fields.size(); i++) {
+                if (field_values[i].has_value()) {
+                    last_initialized = i;
+                    has_initialized_field = true;
+                    continue;
+                }
+                if (ast_it != structs_.end() && i < ast_it->second->fields.size() &&
+                    ast_it->second->fields[i]->default_value) {
+                    field_values[i] = emit_expression(ctx, *ast_it->second->fields[i]->default_value);
+                    last_initialized = i;
+                    has_initialized_field = true;
+                }
+            }
+            std::vector<std::string> operands{slot(out), slot(def_slot)};
+            if (has_initialized_field) {
+                for (std::size_t i = 0; i <= last_initialized; i++) {
+                    operands.push_back(field_values[i].value_or("#null"));
+                }
+                emit_op(ctx, "STRUCT_INIT", std::move(operands));
+            } else {
+                emit_op(ctx, "STRUCT_NEW", std::move(operands));
+            }
+            return slot(out);
+        }
         std::vector<std::string> operands{slot(out), slot(def_slot)};
         for (const auto& arg : call.arguments) {
-            if (arg.name.empty()) {
-                operands.push_back(emit_call_argument_value(ctx, arg));
-            } else {
-                diagnostic(call, "Struct constructors do not support keyword arguments yet");
-            }
+            operands.push_back(emit_call_argument_value(ctx, arg));
         }
         emit_op(ctx, call.arguments.empty() ? "STRUCT_NEW" : "STRUCT_INIT", std::move(operands));
         return slot(out);
@@ -1995,6 +3023,7 @@ private:
     std::unordered_map<std::string, const StructDeclaration*> structs_;
     std::unordered_map<std::string, const InterfaceDeclaration*> interfaces_;
     std::unordered_map<std::string, const NamespaceDeclaration*> namespaces_;
+    std::unordered_map<std::string, const FunctionExpression*> lambdas_;
     std::unordered_map<std::string, std::size_t> emitted_function_counts_;
 };
 

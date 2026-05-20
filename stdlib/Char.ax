@@ -1,0 +1,32 @@
+/**
+ * Character helpers for native Char values.
+ *
+ * @module Char Character conversion helpers.
+ */
+module Char
+
+namespace Char {
+    /**
+     * Returns the numeric byte/codepoint value for this character.
+     *
+     * @arg self Char any character
+     * @returns Int numeric character value
+     */
+    @lower
+    fn toInt(self: Char): Int {
+        ret bytecode("CAST_INT", self)
+    }
+
+    /**
+     * Converts this character to a one-character string.
+     *
+     * @arg self Char any character
+     * @returns String string form
+     */
+    @lower
+    fn toString(self: Char): String {
+        ret bytecode("CAST_STRING", self)
+    }
+}
+
+export Char

@@ -1,3 +1,8 @@
+/**
+ * Example of importing a local Axiom module.
+ *
+ * @see Greeter imported module
+ */
 use <Greeter>
 
 IO.Out.printLn(greeting("Axiom"))

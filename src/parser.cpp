@@ -75,6 +75,20 @@ bool is_statement_boundary(TokenKind kind) {
            kind == TokenKind::EndOfFile;
 }
 
+bool starts_implicit_call_argument(TokenKind kind) {
+    return kind == TokenKind::Identifier ||
+           kind == TokenKind::Integer ||
+           kind == TokenKind::Float ||
+           kind == TokenKind::String ||
+           kind == TokenKind::Char ||
+           kind == TokenKind::KeywordTrue ||
+           kind == TokenKind::KeywordFalse ||
+           kind == TokenKind::KeywordNull ||
+           kind == TokenKind::LeftParen ||
+           kind == TokenKind::LeftBracket ||
+           kind == TokenKind::LeftBrace;
+}
+
 SourceRange join(SourceRange start, SourceRange end) {
     SourceRange range;
     range.start = start.start;
@@ -87,6 +101,73 @@ std::string to_lower_ascii(std::string value) {
         return static_cast<char>(std::tolower(ch));
     });
     return value;
+}
+
+std::string trim_ascii(const std::string& value) {
+    std::size_t start = 0;
+    while (start < value.size() && std::isspace(static_cast<unsigned char>(value[start]))) {
+        start++;
+    }
+    std::size_t end = value.size();
+    while (end > start && std::isspace(static_cast<unsigned char>(value[end - 1]))) {
+        end--;
+    }
+    return value.substr(start, end - start);
+}
+
+std::string first_word(std::string& value) {
+    value = trim_ascii(value);
+    std::size_t end = 0;
+    while (end < value.size() && !std::isspace(static_cast<unsigned char>(value[end]))) {
+        end++;
+    }
+    std::string word = value.substr(0, end);
+    value = trim_ascii(value.substr(end));
+    return word;
+}
+
+std::string normalize_doc_comment_text(const std::string& raw) {
+    std::string body = raw;
+    if (body.rfind("/**", 0) == 0) {
+        body = body.substr(3);
+    }
+    if (body.size() >= 2 && body.substr(body.size() - 2) == "*/") {
+        body.resize(body.size() - 2);
+    }
+
+    std::istringstream stream(body);
+    std::string line;
+    std::vector<std::string> lines;
+    while (std::getline(stream, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        std::size_t i = 0;
+        while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) {
+            i++;
+        }
+        if (i < line.size() && line[i] == '*') {
+            i++;
+            if (i < line.size() && line[i] == ' ') {
+                i++;
+            }
+        }
+        lines.push_back(line.substr(i));
+    }
+    while (!lines.empty() && trim_ascii(lines.front()).empty()) {
+        lines.erase(lines.begin());
+    }
+    while (!lines.empty() && trim_ascii(lines.back()).empty()) {
+        lines.pop_back();
+    }
+    std::ostringstream out;
+    for (std::size_t i = 0; i < lines.size(); i++) {
+        if (i > 0) {
+            out << "\n";
+        }
+        out << lines[i];
+    }
+    return out.str();
 }
 
 class Parser {
@@ -234,6 +315,7 @@ private:
 
     std::unique_ptr<Statement> parse_declaration() {
         skip_boundaries();
+        Documentation documentation = parse_documentation_comments();
         if (check(TokenKind::Identifier)) {
             const std::string lowered = to_lower_ascii(current().lexeme);
             if (lowered == "include" || lowered == "import") {
@@ -265,50 +347,175 @@ private:
         if (match(TokenKind::KeywordModule)) {
             auto node = parse_module_declaration(previous());
             attach_decorators(*node, std::move(decorators));
+            attach_documentation(*node, std::move(documentation));
             return node;
         }
         if (match(TokenKind::KeywordTypealias)) {
             auto node = parse_type_alias_declaration(previous());
             attach_decorators(*node, std::move(decorators));
+            attach_documentation(*node, std::move(documentation));
             return node;
         }
         if (match(TokenKind::KeywordNamespace)) {
             auto node = parse_namespace_declaration(previous());
             attach_decorators(*node, std::move(decorators));
+            attach_documentation(*node, std::move(documentation));
             return node;
         }
         if (match(TokenKind::KeywordLet)) {
             auto node = parse_variable_declaration(previous(), false);
             attach_decorators(*node, std::move(decorators));
+            attach_documentation(*node, std::move(documentation));
             return node;
         }
         if (match(TokenKind::KeywordImm)) {
             auto node = parse_variable_declaration(previous(), true);
             attach_decorators(*node, std::move(decorators));
+            attach_documentation(*node, std::move(documentation));
             return node;
         }
         if (match(TokenKind::KeywordFn)) {
             auto node = parse_function_declaration(previous());
             attach_decorators(*node, std::move(decorators));
+            attach_documentation(*node, std::move(documentation));
             return node;
         }
         if (match(TokenKind::KeywordStruct)) {
             auto node = parse_struct_declaration(previous(), false);
             attach_decorators(*node, std::move(decorators));
+            attach_documentation(*node, std::move(documentation));
             return node;
         }
         if (match(TokenKind::KeywordException)) {
             auto node = parse_struct_declaration(previous(), true);
             attach_decorators(*node, std::move(decorators));
+            attach_documentation(*node, std::move(documentation));
             return node;
         }
         if (match(TokenKind::KeywordInterface)) {
             auto node = parse_interface_declaration(previous());
             attach_decorators(*node, std::move(decorators));
+            attach_documentation(*node, std::move(documentation));
             return node;
         }
         reject_decorators_on_non_declaration(decorators, "statements");
+        reject_documentation_on_non_declaration(documentation, "statements");
         return parse_statement();
+    }
+
+    Documentation parse_documentation_comments() {
+        Documentation documentation;
+        while (match(TokenKind::DocComment)) {
+            const Token& token = previous();
+            Documentation current_doc = parse_documentation_text(normalize_doc_comment_text(token.lexeme), token.range);
+            if (documentation.empty()) {
+                documentation = std::move(current_doc);
+            } else {
+                if (!current_doc.summary.empty()) {
+                    if (!documentation.details.empty()) {
+                        documentation.details += "\n\n";
+                    }
+                    documentation.details += current_doc.summary;
+                }
+                if (!current_doc.details.empty()) {
+                    if (!documentation.details.empty()) {
+                        documentation.details += "\n\n";
+                    }
+                    documentation.details += current_doc.details;
+                }
+                documentation.tags.insert(documentation.tags.end(),
+                                          current_doc.tags.begin(),
+                                          current_doc.tags.end());
+                documentation.range.end = current_doc.range.end;
+            }
+            skip_boundaries();
+        }
+        return documentation;
+    }
+
+    Documentation parse_documentation_text(const std::string& text, const SourceRange& range) {
+        Documentation documentation;
+        documentation.range = range;
+        std::istringstream stream(text);
+        std::string line;
+        std::vector<std::string> prose_lines;
+        bool seen_tag = false;
+        while (std::getline(stream, line)) {
+            line = trim_ascii(line);
+            if (line.empty()) {
+                if (!seen_tag && !prose_lines.empty() && !prose_lines.back().empty()) {
+                    prose_lines.push_back("");
+                }
+                continue;
+            }
+            if (line[0] == '@') {
+                seen_tag = true;
+                documentation.tags.push_back(parse_documentation_tag(line, range));
+                continue;
+            }
+            if (!seen_tag) {
+                prose_lines.push_back(line);
+            } else if (!documentation.tags.empty()) {
+                if (!documentation.tags.back().text.empty()) {
+                    documentation.tags.back().text += "\n";
+                }
+                documentation.tags.back().text += line;
+            } else {
+                prose_lines.push_back(line);
+            }
+        }
+
+        std::vector<std::string> summary_lines;
+        std::vector<std::string> detail_lines;
+        bool in_details = false;
+        for (const std::string& prose : prose_lines) {
+            if (prose.empty()) {
+                in_details = true;
+                continue;
+            }
+            (in_details ? detail_lines : summary_lines).push_back(prose);
+        }
+        documentation.summary = join_lines(summary_lines);
+        documentation.details = join_lines(detail_lines);
+        return documentation;
+    }
+
+    DocumentationTag parse_documentation_tag(const std::string& line, const SourceRange& range) {
+        DocumentationTag tag;
+        tag.range = range;
+        std::string rest = line.substr(1);
+        tag.name = to_lower_ascii(first_word(rest));
+        if (tag.name == "arg" || tag.name == "param" || tag.name == "parameter") {
+            tag.name = "arg";
+            tag.subject = first_word(rest);
+            tag.type = first_word(rest);
+            tag.text = rest;
+        } else if (tag.name == "return" || tag.name == "returns") {
+            tag.name = "returns";
+            tag.type = first_word(rest);
+            tag.text = rest;
+        } else if (tag.name == "throw" || tag.name == "throws") {
+            tag.name = "throws";
+            tag.type = first_word(rest);
+            tag.text = rest;
+        } else if (tag.name == "see") {
+            tag.subject = first_word(rest);
+            tag.text = rest;
+        } else {
+            tag.text = rest;
+        }
+        return tag;
+    }
+
+    std::string join_lines(const std::vector<std::string>& lines) {
+        std::ostringstream out;
+        for (std::size_t i = 0; i < lines.size(); i++) {
+            if (i > 0) {
+                out << "\n";
+            }
+            out << lines[i];
+        }
+        return out.str();
     }
 
     std::vector<Decorator> parse_decorators() {
@@ -361,10 +568,41 @@ private:
         }
     }
 
+    void attach_documentation(Statement& statement, Documentation documentation) {
+        if (documentation.empty()) {
+            return;
+        }
+        if (auto* module = dynamic_cast<ModuleDeclaration*>(&statement)) {
+            module->documentation = std::move(documentation);
+        } else if (auto* alias = dynamic_cast<TypeAliasDeclaration*>(&statement)) {
+            alias->documentation = std::move(documentation);
+        } else if (auto* ns = dynamic_cast<NamespaceDeclaration*>(&statement)) {
+            ns->documentation = std::move(documentation);
+        } else if (auto* var = dynamic_cast<VariableDeclaration*>(&statement)) {
+            var->documentation = std::move(documentation);
+        } else if (auto* fn = dynamic_cast<FunctionDeclaration*>(&statement)) {
+            fn->documentation = std::move(documentation);
+        } else if (auto* st = dynamic_cast<StructDeclaration*>(&statement)) {
+            st->documentation = std::move(documentation);
+        } else if (auto* iface = dynamic_cast<InterfaceDeclaration*>(&statement)) {
+            iface->documentation = std::move(documentation);
+        }
+    }
+
     void reject_decorators_on_non_declaration(const std::vector<Decorator>& decorators,
                                               const std::string& target) {
         if (!decorators.empty()) {
             error(current(), "Decorators are not valid on " + target);
+        }
+    }
+
+    void reject_documentation_on_non_declaration(const Documentation& documentation,
+                                                 const std::string& target) {
+        if (!documentation.empty()) {
+            if (target == "statements") {
+                return;
+            }
+            error(current(), "Docstrings are not valid on " + target);
         }
     }
 
@@ -701,6 +939,7 @@ private:
         consume(TokenKind::LeftBrace, "Expected '{' before struct body");
         skip_boundaries();
         while (!check(TokenKind::RightBrace) && !is_at_end()) {
+            Documentation documentation = parse_documentation_comments();
             std::vector<Decorator> decorators = parse_decorators();
             Modifiers modifiers = parse_modifiers();
             if (match(TokenKind::KeywordFn)) {
@@ -714,6 +953,7 @@ private:
                         method->is_static = true;
                     }
                     method->function->decorators = std::move(decorators);
+                    method->function->documentation = std::move(documentation);
                 }
                 method->range.end = method->function ? method->function->range.end : previous().range.end;
                 node->methods.push_back(std::move(method));
@@ -722,7 +962,9 @@ private:
                 if (modifiers.is_static) {
                     error(previous(), "`static` is only valid on struct methods");
                 }
-                node->fields.push_back(parse_struct_field(modifiers.visibility));
+                auto field = parse_struct_field(modifiers.visibility);
+                field->documentation = std::move(documentation);
+                node->fields.push_back(std::move(field));
             }
             skip_boundaries();
         }
@@ -824,6 +1066,7 @@ private:
         consume(TokenKind::LeftBrace, "Expected '{' before interface body");
         skip_boundaries();
         while (!check(TokenKind::RightBrace) && !is_at_end()) {
+            Documentation documentation = parse_documentation_comments();
             auto method = std::make_unique<InterfaceMethod>();
             method->range.start = current().range.start;
             match(TokenKind::KeywordFn);
@@ -840,6 +1083,7 @@ private:
                 method->return_type = parse_type();
             }
             method->range.end = previous().range.end;
+            method->documentation = std::move(documentation);
             finish_statement();
             node->methods.push_back(std::move(method));
             skip_boundaries();
@@ -1169,27 +1413,58 @@ private:
         return node;
     }
 
-    TypeRef parse_type() {
+    TypeRef parse_type_atom() {
         TypeRef type;
         type.range.start = current().range.start;
-        Token name = consume(TokenKind::Identifier, "Expected type name");
-        type.name = name.lexeme;
-        while (match(TokenKind::Dot)) {
-            Token segment = consume(TokenKind::Identifier, "Expected type name segment after '.'");
-            type.name += ".";
-            type.name += segment.lexeme;
-        }
-        if (match(TokenKind::LeftAngle)) {
-            do {
-                type.generic_arguments.push_back(parse_type());
-            } while (match(TokenKind::Comma));
-            consume(TokenKind::RightAngle, "Expected '>' after generic type arguments");
+        if (match(TokenKind::LeftBracket)) {
+            type.name = "Tuple";
+            type.bracketed = true;
+            if (!check(TokenKind::RightBracket)) {
+                do {
+                    type.generic_arguments.push_back(parse_type());
+                } while (match(TokenKind::Comma));
+            }
+            consume(TokenKind::RightBracket, "Expected ']' after bracketed type");
+        } else {
+            Token name = consume(TokenKind::Identifier, "Expected type name");
+            type.name = name.lexeme;
+            while (match(TokenKind::Dot)) {
+                Token segment = consume(TokenKind::Identifier, "Expected type name segment after '.'");
+                type.name += ".";
+                type.name += segment.lexeme;
+            }
+            if (match(TokenKind::LeftAngle)) {
+                do {
+                    type.generic_arguments.push_back(parse_type());
+                } while (match(TokenKind::Comma));
+                consume(TokenKind::RightAngle, "Expected '>' after generic type arguments");
+            }
         }
         if (match(TokenKind::Question)) {
             type.optional = true;
         }
         type.range.end = previous().range.end;
         return type;
+    }
+
+    TypeRef parse_type() {
+        TypeRef first = parse_type_atom();
+        if (!match(TokenKind::Pipe)) {
+            return first;
+        }
+
+        TypeRef union_type;
+        union_type.name = "Union";
+        union_type.range.start = first.range.start;
+        union_type.union_members.push_back(std::move(first));
+        do {
+            union_type.union_members.push_back(parse_type_atom());
+        } while (match(TokenKind::Pipe));
+        if (match(TokenKind::Question)) {
+            union_type.optional = true;
+        }
+        union_type.range.end = previous().range.end;
+        return union_type;
     }
 
     std::unique_ptr<Expression> parse_expression(int min_precedence = static_cast<int>(Precedence::Assignment)) {
@@ -1206,6 +1481,10 @@ private:
             }
             if (match(TokenKind::LeftBracket)) {
                 left = finish_index_expression(std::move(left));
+                continue;
+            }
+            if (can_implicit_call(left.get()) && starts_implicit_call_argument(current().kind)) {
+                left = finish_implicit_call_expression(std::move(left));
                 continue;
             }
 
@@ -1249,6 +1528,34 @@ private:
         return left;
     }
 
+    bool can_implicit_call(const Expression* expr) const {
+        return dynamic_cast<const IdentifierExpression*>(expr) != nullptr ||
+               dynamic_cast<const MemberExpression*>(expr) != nullptr;
+    }
+
+    bool looks_like_function_expression() const {
+        if (!check(TokenKind::LeftParen)) {
+            return false;
+        }
+        int depth = 0;
+        std::size_t i = index_;
+        while (i < tokens_.size()) {
+            const TokenKind kind = tokens_[i].kind;
+            if (kind == TokenKind::LeftParen) {
+                depth++;
+            } else if (kind == TokenKind::RightParen) {
+                depth--;
+                if (depth == 0) {
+                    return i + 1 < tokens_.size() && tokens_[i + 1].kind == TokenKind::FatArrow;
+                }
+            } else if (kind == TokenKind::Newline && depth == 1) {
+                return false;
+            }
+            i++;
+        }
+        return false;
+    }
+
     std::unique_ptr<Expression> parse_prefix_expression() {
         if (match(TokenKind::Bang) || match(TokenKind::Minus) || match(TokenKind::Plus)) {
             Token op = previous();
@@ -1264,6 +1571,9 @@ private:
     }
 
     std::unique_ptr<Expression> parse_primary_expression() {
+        if (looks_like_function_expression()) {
+            return parse_function_expression();
+        }
         if (check(TokenKind::Identifier) &&
             (to_lower_ascii(current().lexeme) == "include" || to_lower_ascii(current().lexeme) == "import") &&
             peek(1).kind == TokenKind::LeftAngle) {
@@ -1306,6 +1616,7 @@ private:
         if (match(TokenKind::Integer) ||
             match(TokenKind::Float) ||
             match(TokenKind::String) ||
+            match(TokenKind::Char) ||
             match(TokenKind::KeywordTrue) ||
             match(TokenKind::KeywordFalse) ||
             match(TokenKind::KeywordNull)) {
@@ -1344,6 +1655,36 @@ private:
         if (!is_at_end()) {
             advance();
         }
+        return node;
+    }
+
+    std::unique_ptr<Expression> parse_function_expression() {
+        auto node = std::make_unique<FunctionExpression>();
+        Token start = consume(TokenKind::LeftParen, "Expected '(' before inline function parameters");
+        node->range.start = start.range.start;
+        if (!check(TokenKind::RightParen)) {
+            do {
+                node->parameters.push_back(parse_parameter());
+            } while (match(TokenKind::Comma));
+        }
+        consume(TokenKind::RightParen, "Expected ')' after inline function parameters");
+        consume(TokenKind::FatArrow, "Expected '=>' after inline function parameters");
+        node->generated_name = "lambdaInline" + std::to_string(generated_name_++);
+        if (check(TokenKind::LeftBrace)) {
+            node->body = parse_block_statement();
+            node->range.end = node->body ? node->body->range.end : previous().range.end;
+            return node;
+        }
+        auto body = std::make_unique<BlockStatement>();
+        body->range.start = current().range.start;
+        auto ret = std::make_unique<ReturnStatement>();
+        ret->range.start = current().range.start;
+        ret->value = parse_expression();
+        ret->range.end = ret->value ? ret->value->range.end : previous().range.end;
+        body->statements.push_back(std::move(ret));
+        body->range.end = previous().range.end;
+        node->body = std::move(body);
+        node->range.end = node->body->range.end;
         return node;
     }
 
@@ -1497,6 +1838,22 @@ private:
             } while (match(TokenKind::Comma));
         }
         consume(TokenKind::RightParen, "Expected ')' after call arguments");
+        node->range.end = previous().range.end;
+        return node;
+    }
+
+    std::unique_ptr<Expression> finish_implicit_call_expression(std::unique_ptr<Expression> callee) {
+        auto node = std::make_unique<CallExpression>();
+        node->range.start = callee->range.start;
+        node->callee = std::move(callee);
+        node->implicit = true;
+        do {
+            CallArgument argument;
+            argument.range.start = current().range.start;
+            argument.value = parse_expression();
+            argument.range.end = argument.value ? argument.value->range.end : previous().range.end;
+            node->arguments.push_back(std::move(argument));
+        } while (match(TokenKind::Comma) && !is_statement_boundary(current().kind));
         node->range.end = previous().range.end;
         return node;
     }

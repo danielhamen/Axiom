@@ -31,21 +31,45 @@ fn log(value: Any) -> Void {
 
 The return type can be omitted for `Void` functions.
 
+## Function References
+
+Use `Fn` to bind a statically-known function reference.
+
+```axiom
+let out: Fn = IO.Out.printLn
+out("hello")
+```
+
+Function references currently lower as compiler-known aliases. Calling through the alias works, but they are not general runtime values yet.
+
+## Inline Functions
+
+Inline functions use arrow syntax and lower to generated non-capturing functions.
+
+```axiom
+let addOne: Fn = (x) => { ret x + 1 }
+IO.Out.printLn(addOne(3))
+```
+
+Inline functions currently do not capture local variables from the enclosing scope.
+
 ## Escaping Functions
 
-Annotate a no-argument function with `@escaping` to make a bare identifier expression call it.
+Annotate a function with `@escaping` to allow call syntax without parentheses.
 
 ```axiom
 @escaping
-fn pass() -> String {
-    ret "called"
+fn assertThat(condition: Bool, msg: String?) {
+    if (!condition) {
+        IO.Out.printLn(msg)
+    }
 }
 
-IO.Out.printLn(pass)
-IO.Out.printLn(pass())
+assertThat 1 == 5, "bad"
+assertThat(true, null)
 ```
 
-Only functions marked `@escaping` have this behavior. A non-escaping function name without `()` is a semantic error.
+Only functions marked `@escaping` allow the bracketless form.
 
 ## Parameters
 
@@ -170,6 +194,26 @@ c = c.inc()
 ```
 
 Instance methods receive `self` through the Axiom-IC `SELF` operation. Static methods do not receive `self`.
+
+## Deferred Exit Hooks
+
+Use `@defer` on a top-level zero-argument function to run it when the program exits:
+
+```axiom
+@defer
+fn exit() {
+    IO.Out.printLn("Program Exitted")
+}
+```
+
+Rules:
+
+- `@defer` is only valid on top-level non-method functions
+- deferred functions cannot take parameters
+- deferred functions must not declare a non-`Void` return type
+- deferred functions cannot be overloaded
+
+Deferred functions execute in reverse declaration order.
 
 ## Bytecode-Backed Functions
 

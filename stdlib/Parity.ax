@@ -1,0 +1,14 @@
+/**
+* Parity extension to prevent `isEven` npm situation again
+*/
+module Parity
+
+fn isEven(x: Number): Bool {
+    ret x % 2 == 0
+}
+
+fn isOdd(x: Number): Bool {
+    ret x % 2 != 0
+}
+
+export isEven

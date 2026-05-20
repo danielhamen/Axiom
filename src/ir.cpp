@@ -4,6 +4,82 @@
 
 namespace axiom {
 
+namespace {
+
+std::string metadata_string(const std::string& value) {
+    std::string out = "~\"";
+    for (char ch : value) {
+        switch (ch) {
+            case '\\':
+                out += "\\\\";
+                break;
+            case '"':
+                out += "\\\"";
+                break;
+            case '\n':
+                out += "\\n";
+                break;
+            case '\r':
+                out += "\\r";
+                break;
+            case '\t':
+                out += "\\t";
+                break;
+            default:
+                out += ch;
+                break;
+        }
+    }
+    out += '"';
+    return out;
+}
+
+std::string full_doc_text(const IrDocumentation& documentation) {
+    if (documentation.details.empty()) {
+        return documentation.summary;
+    }
+    if (documentation.summary.empty()) {
+        return documentation.details;
+    }
+    return documentation.summary + "\n\n" + documentation.details;
+}
+
+void render_function_metadata(std::ostringstream& out, const IrFunction& fn) {
+    if (fn.documentation.empty()) {
+        return;
+    }
+    const std::string text = full_doc_text(fn.documentation);
+    if (!text.empty()) {
+        out << ".meta function " << fn.name << " doc " << metadata_string(text) << "\n";
+    }
+    for (const IrDocumentationTag& tag : fn.documentation.tags) {
+        if (tag.name == "arg") {
+            out << ".meta function " << fn.name << " arg "
+                << (tag.subject.empty() ? "_" : tag.subject) << " "
+                << (tag.type.empty() ? "Any" : tag.type) << " "
+                << metadata_string(tag.text) << "\n";
+        } else if (tag.name == "returns") {
+            out << ".meta function " << fn.name << " returns "
+                << (tag.type.empty() ? "Any" : tag.type) << " "
+                << metadata_string(tag.text) << "\n";
+        } else if (tag.name == "throws") {
+            out << ".meta function " << fn.name << " throws "
+                << (tag.type.empty() ? "Error" : tag.type) << " "
+                << metadata_string(tag.text) << "\n";
+        } else if (tag.name == "see") {
+            out << ".meta function " << fn.name << " see "
+                << (tag.subject.empty() ? "_" : tag.subject) << " "
+                << metadata_string(tag.text) << "\n";
+        } else {
+            out << ".meta function " << fn.name << " tag "
+                << (tag.name.empty() ? "note" : tag.name) << " "
+                << metadata_string(tag.text) << "\n";
+        }
+    }
+}
+
+} // namespace
+
 std::string render_ir_module(const IrModule& module) {
     std::ostringstream out;
     if (!module.module_name.empty()) {
@@ -21,6 +97,7 @@ std::string render_ir_module(const IrModule& module) {
 
     for (std::size_t i = 0; i < module.functions.size(); i++) {
         const IrFunction& fn = module.functions[i];
+        render_function_metadata(out, fn);
         out << (fn.entry ? ".main" : ".fn " + fn.name) << "\n";
         for (const IrInstruction& ins : fn.instructions) {
             if (!ins.label.empty()) {

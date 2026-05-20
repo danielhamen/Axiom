@@ -1,7 +1,13 @@
+/**
+ * Vector extension methods for numeric vector operations and conversions.
+ *
+ * @see Matrix numeric matrix helpers
+ */
 module Vector
 
 namespace Vector {
     @property
+    @lower
     fn length(self: Vector): Int {
         ret bytecode("VEC_LEN", self)
     }
@@ -12,6 +18,7 @@ namespace Vector {
         ret out
     }
 
+    @lower
     fn get(self: Vector, index: Int): Float {
         ret bytecode("VEC_GET", self, index)
     }
@@ -22,34 +29,42 @@ namespace Vector {
         ret out
     }
 
+    @lower
     fn add(self: Vector, other: Vector): Vector {
         ret bytecode("VEC_ADD", self, other)
     }
 
+    @lower
     fn subtract(self: Vector, other: Vector): Vector {
         ret bytecode("VEC_SUB", self, other)
     }
 
+    @lower
     fn scale(self: Vector, factor: Number): Vector {
         ret bytecode("VEC_SCALE", self, factor)
     }
 
+    @lower
     fn dot(self: Vector, other: Vector): Float {
         ret bytecode("VEC_DOT", self, other)
     }
 
+    @lower
     fn cross(self: Vector, other: Vector): Vector {
         ret bytecode("VEC_CROSS", self, other)
     }
 
+    @lower
     fn magnitude(self: Vector): Float {
         ret bytecode("VEC_MAG", self)
     }
 
+    @lower
     fn normalize(self: Vector): Vector {
         ret bytecode("VEC_NORM", self)
     }
 
+    @lower
     fn distance(self: Vector, other: Vector): Float {
         ret bytecode("VEC_DISTANCE", self, other)
     }
@@ -60,14 +75,17 @@ namespace Vector {
         ret out
     }
 
+    @lower
     fn angle(self: Vector, other: Vector): Float {
         ret bytecode("VEC_ANGLE", self, other)
     }
 
+    @lower
     fn project(self: Vector, other: Vector): Vector {
         ret bytecode("VEC_PROJECT", self, other)
     }
 
+    @lower
     fn reflect(self: Vector, normal: Vector): Vector {
         ret bytecode("VEC_REFLECT", self, normal)
     }

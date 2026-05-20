@@ -1,11 +1,19 @@
+/**
+ * List extension methods for indexed collection operations and conversions.
+ *
+ * @see Set unique-value collection helpers
+ * @see Vector numeric vector helpers
+ */
 module List
 
 namespace List {
     @property
+    @lower
     fn length(self: List<Any>): Int {
         ret bytecode("LIST_LEN", self)
     }
 
+    @lower
     fn clone(self: List<Any>): List<Any> {
         ret bytecode("LIST_CLONE", self)
     }
@@ -57,6 +65,7 @@ namespace List {
         ret out
     }
 
+    @lower
     fn get(self: List<Any>, index: Int): Any {
         ret bytecode("LIST_GET", self, index)
     }
@@ -67,14 +76,17 @@ namespace List {
         ret out
     }
 
+    @lower
     fn slice(self: List<Any>, start: Int): List<Any> {
         ret bytecode("LIST_SLICE", self, start)
     }
 
+    @lower
     fn concat(self: List<Any>, other: List<Any>): List<Any> {
         ret bytecode("LIST_CONCAT", self, other)
     }
 
+    @lower
     fn find(self: List<Any>, value: Any): Int {
         ret bytecode("LIST_FIND", self, value)
     }

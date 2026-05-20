@@ -12,6 +12,14 @@ values[1] = 10
 
 List literals lower to `LIST_NEW` and element population. Index reads and writes lower to list get/set operations when the receiver is typed or inferred as a list.
 
+List callback helpers are available as methods:
+
+```axiom
+let evens = [0..10].filter((x, idx) => { ret (x % 2) == 0 })
+let doubled = evens.map((x) => { ret x * 2 })
+let total = doubled.reduce((acc, x) => { ret acc + x }, 0)
+```
+
 Bytecode helper aliases are also available:
 
 ```axiom
@@ -85,6 +93,8 @@ let cross = vecCross(a, b)
 ```
 
 Vector literals lower to `VEC_NEW`. Use bytecode helper aliases for math operations such as `vecAdd`, `vecSub`, `vecScale`, `vecDot`, `vecCross`, `vecMag`, `vecNorm`, `vecDistance`, `vecLerp`, `vecAngle`, `vecProject`, and `vecReflect`.
+
+Vectors also support `filter`, `map`, and `reduce` with inline or named callbacks.
 
 ## Matrices
 

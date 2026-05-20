@@ -1,0 +1,30 @@
+/**
+ * Integer extension methods and numeric conversions.
+ *
+ * @see Number compiler-level numeric type
+ */
+module Int
+
+namespace Int {
+    @lower
+    fn abs(self: Int): Int {
+        ret bytecode("ABS", self)
+    }
+
+    @lower
+    fn toFloat(self: Int): Float {
+        ret bytecode("CAST_FLOAT", self)
+    }
+
+    @lower
+    fn toBool(self: Int): Bool {
+        ret bytecode("CAST_BOOL", self)
+    }
+
+    @lower
+    fn toString(self: Int): String {
+        ret bytecode("CAST_STRING", self)
+    }
+}
+
+export Int

@@ -2,6 +2,7 @@
 
 #include "bytecode_ops.hpp"
 #include "semantic.hpp"
+#include "verifier.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -221,6 +222,9 @@ void stamp_range(SourceRange& range, const std::string& file) {
 
 void stamp_type_ref(TypeRef& type, const std::string& file) {
     stamp_range(type.range, file);
+    for (TypeRef& member : type.union_members) {
+        stamp_type_ref(member, file);
+    }
     for (TypeRef& argument : type.generic_arguments) {
         stamp_type_ref(argument, file);
     }
@@ -229,6 +233,13 @@ void stamp_type_ref(TypeRef& type, const std::string& file) {
 void stamp_decorators(std::vector<Decorator>& decorators, const std::string& file) {
     for (Decorator& decorator : decorators) {
         stamp_range(decorator.range, file);
+    }
+}
+
+void stamp_documentation(Documentation& documentation, const std::string& file) {
+    stamp_range(documentation.range, file);
+    for (DocumentationTag& tag : documentation.tags) {
+        stamp_range(tag.range, file);
     }
 }
 
@@ -243,6 +254,7 @@ void stamp_parameter(Parameter& parameter, const std::string& file) {
 void stamp_function(FunctionDeclaration& fn, const std::string& file) {
     stamp_range(fn.range, file);
     stamp_decorators(fn.decorators, file);
+    stamp_documentation(fn.documentation, file);
     for (Parameter& parameter : fn.parameters) {
         stamp_parameter(parameter, file);
     }
@@ -261,6 +273,7 @@ void stamp_struct_method(StructMethod& method, const std::string& file) {
 
 void stamp_interface_method(InterfaceMethod& method, const std::string& file) {
     stamp_range(method.range, file);
+    stamp_documentation(method.documentation, file);
     for (Parameter& parameter : method.parameters) {
         stamp_parameter(parameter, file);
     }
@@ -275,16 +288,22 @@ void stamp_statement(Statement* statement, const std::string& file) {
     }
     stamp_range(statement->range, file);
 
-    if (auto* alias = dynamic_cast<TypeAliasDeclaration*>(statement)) {
+    if (auto* module = dynamic_cast<ModuleDeclaration*>(statement)) {
+        stamp_decorators(module->decorators, file);
+        stamp_documentation(module->documentation, file);
+    } else if (auto* alias = dynamic_cast<TypeAliasDeclaration*>(statement)) {
         stamp_decorators(alias->decorators, file);
+        stamp_documentation(alias->documentation, file);
         stamp_type_ref(alias->target, file);
     } else if (auto* ns = dynamic_cast<NamespaceDeclaration*>(statement)) {
         stamp_decorators(ns->decorators, file);
+        stamp_documentation(ns->documentation, file);
         for (auto& declaration : ns->declarations) {
             stamp_statement(declaration.get(), file);
         }
     } else if (auto* variable = dynamic_cast<VariableDeclaration*>(statement)) {
         stamp_decorators(variable->decorators, file);
+        stamp_documentation(variable->documentation, file);
         if (variable->type.has_value()) {
             stamp_type_ref(*variable->type, file);
         }
@@ -293,6 +312,7 @@ void stamp_statement(Statement* statement, const std::string& file) {
         stamp_function(*fn, file);
     } else if (auto* st = dynamic_cast<StructDeclaration*>(statement)) {
         stamp_decorators(st->decorators, file);
+        stamp_documentation(st->documentation, file);
         if (st->parent.has_value()) {
             stamp_type_ref(*st->parent, file);
         }
@@ -301,6 +321,7 @@ void stamp_statement(Statement* statement, const std::string& file) {
         }
         for (auto& field : st->fields) {
             stamp_range(field->range, file);
+            stamp_documentation(field->documentation, file);
             if (field->type.has_value()) {
                 stamp_type_ref(*field->type, file);
             }
@@ -311,6 +332,7 @@ void stamp_statement(Statement* statement, const std::string& file) {
         }
     } else if (auto* iface = dynamic_cast<InterfaceDeclaration*>(statement)) {
         stamp_decorators(iface->decorators, file);
+        stamp_documentation(iface->documentation, file);
         for (auto& method : iface->methods) {
             stamp_interface_method(*method, file);
         }
@@ -370,6 +392,11 @@ void stamp_expression(Expression* expression, const std::string& file) {
             stamp_range(argument.range, file);
             stamp_expression(argument.value.get(), file);
         }
+    } else if (auto* fn = dynamic_cast<FunctionExpression*>(expression)) {
+        for (Parameter& parameter : fn->parameters) {
+            stamp_parameter(parameter, file);
+        }
+        stamp_statement(fn->body.get(), file);
     } else if (auto* member = dynamic_cast<MemberExpression*>(expression)) {
         stamp_expression(member->object.get(), file);
     } else if (auto* index = dynamic_cast<IndexExpression*>(expression)) {
@@ -426,6 +453,22 @@ void stamp_program(Program& program, const std::filesystem::path& path) {
 
 std::string diagnostic_file(const SourceRange& range, std::string fallback = {}) {
     return range.file.empty() ? std::move(fallback) : range.file;
+}
+
+CompilerDiagnostic make_diagnostic(std::string file,
+                                   std::string phase,
+                                   std::string message,
+                                   SourceRange range,
+                                   std::string code = {},
+                                   std::string severity = "error") {
+    CompilerDiagnostic diag;
+    diag.file = std::move(file);
+    diag.phase = std::move(phase);
+    diag.code = std::move(code);
+    diag.severity = std::move(severity);
+    diag.message = std::move(message);
+    diag.range = std::move(range);
+    return diag;
 }
 
 const std::vector<std::string>& default_stdlib_modules() {
@@ -564,25 +607,23 @@ private:
 
     void append_parse_diagnostics(const std::filesystem::path& path, const ParseResult& parsed) {
         for (const TokenizeDiagnostic& diag : parsed.tokenize_diagnostics) {
-            result_.diagnostics.push_back(CompilerDiagnostic{
+            result_.diagnostics.push_back(make_diagnostic(
                 diagnostic_file(diag.range, path.string()),
                 "tokenize",
                 diag.message,
-                diag.range,
-            });
+                diag.range));
         }
         for (const ParseDiagnostic& diag : parsed.parse_diagnostics) {
-            result_.diagnostics.push_back(CompilerDiagnostic{
+            result_.diagnostics.push_back(make_diagnostic(
                 diagnostic_file(diag.range, path.string()),
                 "parse",
                 diag.message,
-                diag.range,
-            });
+                diag.range));
         }
     }
 
     void diagnostic(const std::filesystem::path& path, std::string phase, std::string message) {
-        result_.diagnostics.push_back(CompilerDiagnostic{path.string(), std::move(phase), std::move(message), {}});
+        result_.diagnostics.push_back(make_diagnostic(path.string(), std::move(phase), std::move(message), {}));
     }
 
     CompileOptions options_;
@@ -593,17 +634,30 @@ private:
 
 void append_parse_diagnostics(CompileResult& out, const ParseResult& parsed) {
     for (const TokenizeDiagnostic& diag : parsed.tokenize_diagnostics) {
-        out.diagnostics.push_back(CompilerDiagnostic{diagnostic_file(diag.range), "tokenize", diag.message, diag.range});
+        out.diagnostics.push_back(make_diagnostic(diagnostic_file(diag.range), "tokenize", diag.message, diag.range));
     }
     for (const ParseDiagnostic& diag : parsed.parse_diagnostics) {
-        out.diagnostics.push_back(CompilerDiagnostic{diagnostic_file(diag.range), "parse", diag.message, diag.range});
+        out.diagnostics.push_back(make_diagnostic(diagnostic_file(diag.range), "parse", diag.message, diag.range));
     }
 }
 
 CompileResult compile_program(Program& program, CompileResult out) {
+    VerificationResult verified = verify_program(program);
+    for (const VerificationDiagnostic& diag : verified.diagnostics) {
+        out.diagnostics.push_back(make_diagnostic(diagnostic_file(diag.range),
+                                                  "verify",
+                                                  diag.message,
+                                                  diag.range,
+                                                  diag.code,
+                                                  diag.severity));
+    }
+    if (!out.ok()) {
+        return out;
+    }
+
     SemanticResult semantics = analyze_semantics(program);
     for (const SemanticDiagnostic& diag : semantics.diagnostics) {
-        out.diagnostics.push_back(CompilerDiagnostic{diagnostic_file(diag.range), "semantic", diag.message, diag.range});
+        out.diagnostics.push_back(make_diagnostic(diagnostic_file(diag.range), "semantic", diag.message, diag.range));
     }
     if (!out.ok()) {
         return out;
@@ -611,7 +665,7 @@ CompileResult compile_program(Program& program, CompileResult out) {
 
     EmitResult emitted = emit_bytecode(program, semantics);
     for (const EmitDiagnostic& diag : emitted.diagnostics) {
-        out.diagnostics.push_back(CompilerDiagnostic{diagnostic_file(diag.range), "emit", diag.message, diag.range});
+        out.diagnostics.push_back(make_diagnostic(diagnostic_file(diag.range), "emit", diag.message, diag.range));
     }
     out.bytecode = std::move(emitted.bytecode);
     out.ir = std::move(emitted.module);
@@ -637,12 +691,11 @@ CompileResult compile_file_to_bytecode(const std::filesystem::path& path, Compil
     options.source_path = path;
 
     if (!std::filesystem::exists(path)) {
-        out.diagnostics.push_back(CompilerDiagnostic{
+        out.diagnostics.push_back(make_diagnostic(
             path.string(),
             "import",
             "Source file does not exist: " + path.string(),
-            {},
-        });
+            {}));
         return out;
     }
 
@@ -652,9 +705,22 @@ CompileResult compile_file_to_bytecode(const std::filesystem::path& path, Compil
         return out;
     }
 
+    VerificationResult verified = verify_program(*program);
+    for (const VerificationDiagnostic& diag : verified.diagnostics) {
+        out.diagnostics.push_back(make_diagnostic(diagnostic_file(diag.range),
+                                                  "verify",
+                                                  diag.message,
+                                                  diag.range,
+                                                  diag.code,
+                                                  diag.severity));
+    }
+    if (!out.ok()) {
+        return out;
+    }
+
     SemanticResult semantics = analyze_semantics(*program);
     for (const SemanticDiagnostic& diag : semantics.diagnostics) {
-        out.diagnostics.push_back(CompilerDiagnostic{diagnostic_file(diag.range), "semantic", diag.message, diag.range});
+        out.diagnostics.push_back(make_diagnostic(diagnostic_file(diag.range), "semantic", diag.message, diag.range));
     }
     if (!out.ok()) {
         return out;
@@ -662,7 +728,7 @@ CompileResult compile_file_to_bytecode(const std::filesystem::path& path, Compil
 
     EmitResult emitted = emit_bytecode(*program, semantics);
     for (const EmitDiagnostic& diag : emitted.diagnostics) {
-        out.diagnostics.push_back(CompilerDiagnostic{diagnostic_file(diag.range), "emit", diag.message, diag.range});
+        out.diagnostics.push_back(make_diagnostic(diagnostic_file(diag.range), "emit", diag.message, diag.range));
     }
     out.bytecode = std::move(emitted.bytecode);
     out.ir = std::move(emitted.module);

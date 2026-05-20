@@ -1,0 +1,26 @@
+{
+  "languages": {
+    "Axiom": {
+      "language_servers": ["axiom-language-server"]
+    }
+  },
+  "lsp": {
+    "axiom-language-server": {
+      "binary": {
+        "path": "python3",
+        "arguments": [
+          "/Users/danielhamen/Desktop/projects/dev/Axiom-IC/axiom/ext/zed/server/axiom_lsp.py"
+        ],
+        "env": {
+          "AXIOM_ZED_EXTENSION_ROOT": "/Users/danielhamen/Desktop/projects/dev/Axiom-IC/axiom/ext/zed",
+          "AXIOM_WORKTREE_ROOT": "/Users/danielhamen/Desktop/projects/dev/Axiom-IC/axiom"
+        }
+      },
+      "initialization_options": {
+        "extensionRoot": "/Users/danielhamen/Desktop/projects/dev/Axiom-IC/axiom/ext/zed",
+        "worktreeRoot": "/Users/danielhamen/Desktop/projects/dev/Axiom-IC/axiom",
+        "stdlibRoot": "/Users/danielhamen/Desktop/projects/dev/Axiom-IC/axiom/stdlib"
+      }
+    }
+  }
+}

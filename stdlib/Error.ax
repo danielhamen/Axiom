@@ -1,5 +1,17 @@
+/**
+* Error construction, assertions, and error inspection helpers.
+*
+* @throws Error assertion failures can throw runtime errors
+*/
 module Error
 
+/**
+* Throws an assertion error when condition is false.
+*
+* @arg condition Bool condition to validate
+* @arg message String message used for the assertion error
+* @throws AssertionError when condition is false
+*/
 @escaping
 fn assert(condition: Bool = true, message: String = "Assertion failed"): Void {
     if (!condition) {
@@ -8,14 +20,17 @@ fn assert(condition: Bool = true, message: String = "Assertion failed"): Void {
 }
 
 namespace Error {
+    @lower
     fn type(self: Error): String {
         ret bytecode("ERROR_TYPE", self)
     }
 
+    @lower
     fn message(self: Error): String {
         ret bytecode("ERROR_MESSAGE", self)
     }
 
+    @lower
     fn is(self: Error, kind: String): Bool {
         ret bytecode("ERROR_IS", self, kind)
     }

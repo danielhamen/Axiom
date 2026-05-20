@@ -1,0 +1,6 @@
+/**
+ * Shared standard-library helpers.
+ *
+ * @see Any dynamic value type
+ */
+module Common

@@ -1,11 +1,28 @@
 id = "axiom"
 name = "Axiom"
-version = "0.0.1"
+version = "0.1.0"
 schema_version = 1
 authors = ["Axiom Contributors"]
 description = "Language support for Axiom high-level source files"
 repository = "https://github.com/axiom-ic/axiom"
+languages = ["languages/axiom"]
+
+[lib]
+kind = "Rust"
+version = "0.7.0"
 
 [grammars.axiom]
 repository = "file:///Users/danielhamen/Desktop/projects/dev/Axiom-IC/axiom/ext/zed/tree-sitter-axiom"
-rev = "387ad72b515a4e20c93165cd924c1645af2a53d3"
+rev = "e43f139146ffb16dff3af4f280a90d511369a65e"
+
+[language_servers.axiom-language-server]
+language = "Axiom"
+languages = ["Axiom"]
+
+[language_servers.axiom-language-server.language_ids]
+Axiom = "axiom"
+
+[[capabilities]]
+kind = "process:exec"
+command = "python3"
+args = ["**"]

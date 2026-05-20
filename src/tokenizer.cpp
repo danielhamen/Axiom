@@ -156,7 +156,11 @@ private:
                 add_simple(match('=') ? TokenKind::BangEqual : TokenKind::Bang, start);
                 return;
             case '=':
-                add_simple(match('=') ? TokenKind::EqualEqual : TokenKind::Equal, start);
+                if (match('>')) {
+                    add_simple(TokenKind::FatArrow, start);
+                } else {
+                    add_simple(match('=') ? TokenKind::EqualEqual : TokenKind::Equal, start);
+                }
                 return;
             case '<':
                 add_simple(match('=') ? TokenKind::LessEqual : TokenKind::LeftAngle, start);
@@ -181,7 +185,7 @@ private:
                     return;
                 }
                 if (match('*')) {
-                    scan_block_comment(start);
+                    scan_block_comment(start, peek() == '*');
                     return;
                 }
                 add_simple(match('=') ? TokenKind::SlashEqual : TokenKind::Slash, start);
@@ -191,6 +195,9 @@ private:
                 return;
             case '"':
                 scan_string(start);
+                return;
+            case '\'':
+                scan_char(start);
                 return;
             default:
                 break;
@@ -209,11 +216,17 @@ private:
         add(TokenKind::Invalid, start, location_, std::string(1, ch));
     }
 
-    void scan_block_comment(SourceLocation start) {
+    void scan_block_comment(SourceLocation start, bool is_doc_comment) {
         while (!is_at_end()) {
             if (peek() == '*' && peek(1) == '/') {
                 advance();
                 advance();
+                if (is_doc_comment) {
+                    add(TokenKind::DocComment,
+                        start,
+                        location_,
+                        std::string(source_.substr(start.offset, location_.offset - start.offset)));
+                }
                 return;
             }
             advance();
@@ -268,6 +281,43 @@ private:
 
         advance();
         add(TokenKind::String, start, location_, std::move(value));
+    }
+
+    void scan_char(SourceLocation start) {
+        std::string value;
+        if (is_at_end() || peek() == '\n') {
+            diagnostic("Unterminated char literal", start);
+            add(TokenKind::Invalid, start, location_, value);
+            return;
+        }
+
+        char ch = advance();
+        if (ch == '\\') {
+            if (is_at_end()) {
+                diagnostic("Unterminated char literal", start);
+                add(TokenKind::Invalid, start, location_, value);
+                return;
+            }
+            const char escaped = advance();
+            switch (escaped) {
+                case 'n': value += '\n'; break;
+                case 'r': value += '\r'; break;
+                case 't': value += '\t'; break;
+                case '\'': value += '\''; break;
+                case '\\': value += '\\'; break;
+                default: value += escaped; break;
+            }
+        } else {
+            value += ch;
+        }
+
+        if (is_at_end() || peek() != '\'') {
+            diagnostic("Char literal must contain exactly one character", start);
+            add(TokenKind::Invalid, start, location_, value);
+            return;
+        }
+        advance();
+        add(TokenKind::Char, start, location_, std::move(value));
     }
 
     void scan_number(SourceLocation start) {
@@ -360,6 +410,8 @@ std::string_view token_kind_name(TokenKind kind) {
         case TokenKind::Integer: return "Integer";
         case TokenKind::Float: return "Float";
         case TokenKind::String: return "String";
+        case TokenKind::Char: return "Char";
+        case TokenKind::DocComment: return "DocComment";
         case TokenKind::KeywordUse: return "use";
         case TokenKind::KeywordModule: return "module";
         case TokenKind::KeywordTypealias: return "typealias";
@@ -416,6 +468,7 @@ std::string_view token_kind_name(TokenKind kind) {
         case TokenKind::InclusiveRange: return "...";
         case TokenKind::DoubleColon: return "::";
         case TokenKind::Arrow: return "->";
+        case TokenKind::FatArrow: return "=>";
         case TokenKind::Plus: return "+";
         case TokenKind::Minus: return "-";
         case TokenKind::Star: return "*";

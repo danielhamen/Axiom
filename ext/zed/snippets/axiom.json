@@ -19,10 +19,230 @@
     "body": "fn ${1:name}(${2}) -> ${3:Void} {\n    ${0}\n}",
     "description": "Declare a function"
   },
+  "documented function": {
+    "prefix": "docfn",
+    "body": "/**\n * ${1:Summary}\n *\n * @arg ${2:name} ${3:Type} ${4:description}\n * @returns ${5:ReturnType} ${6:description}\n * @throws ${7:NoError} ${8:description}\n */\nfn ${9:name}(${2:name}: ${3:Type}) -> ${5:ReturnType} {\n    ${0}\n}",
+    "description": "Declare a documented function"
+  },
+  "documented exported function": {
+    "prefix": "docexportfn",
+    "body": "/**\n * ${1:Summary}\n *\n * @arg ${2:name} ${3:Type} ${4:description}\n * @returns ${5:ReturnType} ${6:description}\n * @throws ${7:NoError} ${8:description}\n * @since ${9:version}\n * @see ${10:RelatedSymbol}\n */\nfn ${11:name}(${2:name}: ${3:Type}) -> ${5:ReturnType} {\n    ${0}\n}\n\nexport ${11:name}",
+    "description": "Declare and export a documented function"
+  },
+  "function doc comment": {
+    "prefix": "/**fn",
+    "body": "/**\n * ${1:Summary}\n *\n * @arg ${2:name} ${3:Type} ${4:description}\n * @returns ${5:ReturnType} ${6:description}\n * @throws ${7:NoError} ${8:description}\n */\nfn ${9:name}(${2:name}: ${3:Type}) -> ${5:ReturnType} {\n    ${0}\n}",
+    "description": "Insert a doc comment and function declaration"
+  },
+  "docstring": {
+    "prefix": "doc",
+    "body": "/**\n * ${1:Summary}\n *\n * @arg ${2:name} ${3:Type} ${4:description}\n * @returns ${5:Type} ${6:description}\n * @throws ${7:NoError} ${8:description}\n * @example\n * ```axiom\n * ${9:example}\n * ```\n * @since ${10:version}\n * @deprecated ${11:reason}\n * @see ${12:Symbol}\n */$0",
+    "description": "Insert an Axiom docstring"
+  },
+  "doc comment block": {
+    "prefix": "/**",
+    "body": "/**\n * ${1:Summary}\n *\n * ${0}\n */",
+    "description": "Insert an Axiom documentation block"
+  },
+  "line comment": {
+    "prefix": "//",
+    "body": "// ${1:comment}$0",
+    "description": "Insert a line comment"
+  },
+  "block comment": {
+    "prefix": "/*",
+    "body": "/*\n * ${1:comment}\n */$0",
+    "description": "Insert a block comment"
+  },
+  "todo comment": {
+    "prefix": "todo",
+    "body": "// TODO: ${1:task}$0",
+    "description": "Insert a TODO comment"
+  },
+  "fixme comment": {
+    "prefix": "fixme",
+    "body": "// FIXME: ${1:issue}$0",
+    "description": "Insert a FIXME comment"
+  },
+  "section comment": {
+    "prefix": "section",
+    "body": "// MARK: ${1:Section}$0",
+    "description": "Insert a section comment"
+  },
+  "doc tag param": {
+    "prefix": "@param",
+    "body": "@param ${1:name} ${2:Type} ${3:description}$0",
+    "description": "Document a function parameter"
+  },
+  "doc tag params": {
+    "prefix": "@params",
+    "body": "@params ${1:name} ${2:Type} ${3:description}$0",
+    "description": "Document function parameters"
+  },
+  "doc tag arg": {
+    "prefix": "@arg",
+    "body": "@arg ${1:name} ${2:Type} ${3:description}$0",
+    "description": "Document a function argument"
+  },
+  "doc tag argument": {
+    "prefix": "@argument",
+    "body": "@argument ${1:name} ${2:Type} ${3:description}$0",
+    "description": "Document a function argument"
+  },
+  "doc tag returns": {
+    "prefix": "@returns",
+    "body": "@returns ${1:Type} ${2:description}$0",
+    "description": "Document a return value"
+  },
+  "doc tag return": {
+    "prefix": "@return",
+    "body": "@return ${1:Type} ${2:description}$0",
+    "description": "Document a return value"
+  },
+  "doc tag throws": {
+    "prefix": "@throws",
+    "body": "@throws ${1:ErrorType} ${2:description}$0",
+    "description": "Document a thrown error"
+  },
+  "doc tag raises": {
+    "prefix": "@raises",
+    "body": "@raises ${1:ErrorType} ${2:description}$0",
+    "description": "Document a raised error"
+  },
+  "doc tag example": {
+    "prefix": "@example",
+    "body": "@example\n * ```axiom\n * ${1:example}\n * ```$0",
+    "description": "Document an example"
+  },
+  "doc tag since": {
+    "prefix": "@since",
+    "body": "@since ${1:version}$0",
+    "description": "Document when an API was added"
+  },
+  "doc tag deprecated": {
+    "prefix": "@deprecated",
+    "body": "@deprecated ${1:reason}$0",
+    "description": "Document deprecation"
+  },
+  "doc tag see": {
+    "prefix": "@see",
+    "body": "@see ${1:Symbol}$0",
+    "description": "Document a related symbol"
+  },
+  "doc tag field": {
+    "prefix": "@field",
+    "body": "@field ${1:name} ${2:Type} ${3:description}$0",
+    "description": "Document a struct field"
+  },
+  "doc tag property": {
+    "prefix": "@property",
+    "body": "@property ${1:name} ${2:Type} ${3:description}$0",
+    "description": "Document a property"
+  },
+  "doc tag method": {
+    "prefix": "@method",
+    "body": "@method ${1:name}(${2}) -> ${3:ReturnType} ${4:description}$0",
+    "description": "Document a method"
+  },
+  "doc tag module": {
+    "prefix": "@module",
+    "body": "@module ${1:Name} ${2:description}$0",
+    "description": "Document a module"
+  },
+  "doc tag type": {
+    "prefix": "@type",
+    "body": "@type ${1:Type} ${2:description}$0",
+    "description": "Document a type"
+  },
+  "doc tag template": {
+    "prefix": "@template",
+    "body": "@template ${1:T} ${2:description}$0",
+    "description": "Document a generic type parameter"
+  },
+  "doc tag note": {
+    "prefix": "@note",
+    "body": "@note ${1:note}$0",
+    "description": "Add a documentation note"
+  },
+  "doc tag warning": {
+    "prefix": "@warning",
+    "body": "@warning ${1:warning}$0",
+    "description": "Add a documentation warning"
+  },
+  "doc tag complexity": {
+    "prefix": "@complexity",
+    "body": "@complexity ${1:O(n)} ${2:description}$0",
+    "description": "Document complexity"
+  },
+  "doc tag experimental": {
+    "prefix": "@experimental",
+    "body": "@experimental ${1:reason}$0",
+    "description": "Mark an experimental API"
+  },
+  "omit dir decorator": {
+    "prefix": "@omitDir",
+    "body": "@omitDir\n$0",
+    "description": "Hide a callable from dir() output"
+  },
+  "entry decorator": {
+    "prefix": "@entry",
+    "body": "@entry\n$0",
+    "description": "Mark the top-level application entry function"
+  },
+  "defer decorator": {
+    "prefix": "@defer",
+    "body": "@defer\n$0",
+    "description": "Register a top-level function to run at program exit"
+  },
+  "lower decorator": {
+    "prefix": "@lower",
+    "body": "@lower\n$0",
+    "description": "Lower a stdlib wrapper to direct bytecode at call sites"
+  },
+  "doc arg": {
+    "prefix": "docarg",
+    "body": "@arg ${1:name} ${2:Type} ${3:description}$0",
+    "description": "Document a function argument"
+  },
+  "doc returns": {
+    "prefix": "docret",
+    "body": "@returns ${1:Type} ${2:description}$0",
+    "description": "Document a return value"
+  },
+  "doc throws": {
+    "prefix": "docthrows",
+    "body": "@throws ${1:ErrorType} ${2:description}$0",
+    "description": "Document a thrown error"
+  },
+  "doc example": {
+    "prefix": "docexample",
+    "body": "@example\n * ```axiom\n * ${1:example}\n * ```$0",
+    "description": "Document an example"
+  },
+  "doc deprecated": {
+    "prefix": "docdeprecated",
+    "body": "@deprecated ${1:reason}$0",
+    "description": "Document deprecation"
+  },
+  "doc see": {
+    "prefix": "docsee",
+    "body": "@see ${1:Symbol}$0",
+    "description": "Document a related symbol"
+  },
   "escaping function": {
     "prefix": "escaping",
     "body": "@escaping\nfn ${1:name}() -> ${2:Void} {\n    ${0}\n}",
     "description": "Declare an escaping function"
+  },
+  "entry function": {
+    "prefix": "entryfn",
+    "body": "@entry\nfn ${1:start}() -> Void {\n    ${0}\n}",
+    "description": "Declare an Axiom entry function"
+  },
+  "defer function": {
+    "prefix": "deferfn",
+    "body": "@defer\nfn ${1:cleanup}() -> Void {\n    ${0}\n}",
+    "description": "Declare an Axiom defer hook"
   },
   "keyword-only function": {
     "prefix": "fnkw",
@@ -39,6 +259,11 @@
     "body": "imm ${1:name}: ${2:Type} = ${3:value}$0",
     "description": "Declare an immutable binding"
   },
+  "char": {
+    "prefix": "char",
+    "body": "let ${1:ch}: Char = '${2:A}'$0",
+    "description": "Declare a Char value"
+  },
   "typealias": {
     "prefix": "typealias",
     "body": "typealias ${1:Name} = ${2:Type}$0",
@@ -49,10 +274,30 @@
     "body": "namespace ${1:Name} {\n    ${0}\n}",
     "description": "Declare a namespace"
   },
+  "documented namespace": {
+    "prefix": "docnamespace",
+    "body": "/**\n * ${1:Summary}\n *\n * @see ${2:RelatedSymbol}\n */\nnamespace ${3:Name} {\n    ${0}\n}",
+    "description": "Declare a documented namespace"
+  },
+  "documented module": {
+    "prefix": "modfile",
+    "body": "/**\n * ${1:Module summary}.\n *\n * @see ${2:RelatedSymbol}\n */\nmodule ${3:Name}\n\n${0}\n\nexport ${3:Name}",
+    "description": "Create a documented module file"
+  },
   "struct": {
     "prefix": "struct",
     "body": "struct ${1:Name} {\n    ${2:field}: ${3:Type}\n\n    @method\n    fn ${4:method}() -> ${5:Void} {\n        ${0}\n    }\n}",
     "description": "Declare a struct with a method"
+  },
+  "documented struct": {
+    "prefix": "docstruct",
+    "body": "/**\n * ${1:Summary}\n *\n * @field ${2:field} ${3:Type} ${4:description}\n */\nstruct ${5:Name} {\n    ${2:field}: ${3:Type}\n\n    ${0}\n}",
+    "description": "Declare a documented struct"
+  },
+  "documented method": {
+    "prefix": "docmethod",
+    "body": "/**\n * ${1:Summary}\n *\n * @arg ${2:name} ${3:Type} ${4:description}\n * @returns ${5:ReturnType} ${6:description}\n */\n@method\nfn ${7:name}(${2:name}: ${3:Type}) -> ${5:ReturnType} {\n    ${0}\n}",
+    "description": "Declare a documented method"
   },
   "static method": {
     "prefix": "staticmethod",
@@ -63,6 +308,16 @@
     "prefix": "interface",
     "body": "interface ${1:Name} {\n    fn ${2:method}(${3}) -> ${4:ReturnType}\n}",
     "description": "Declare an interface"
+  },
+  "documented interface": {
+    "prefix": "docinterface",
+    "body": "/**\n * ${1:Summary}\n *\n * @see ${2:RelatedSymbol}\n */\ninterface ${3:Name} {\n    /**\n     * ${4:Method summary}\n     *\n     * @returns ${5:ReturnType} ${6:description}\n     */\n    fn ${7:method}(${8}) -> ${5:ReturnType}\n}",
+    "description": "Declare a documented interface"
+  },
+  "exception": {
+    "prefix": "exception",
+    "body": "exception ${1:Name} extends ${2:Error} {\n    ${0}\n}",
+    "description": "Declare an exception type"
   },
   "if": {
     "prefix": "if",
@@ -84,6 +339,16 @@
     "body": "for (${1:item} in ${2:items}) {\n    ${0}\n}",
     "description": "For-in loop"
   },
+  "guard": {
+    "prefix": "guard",
+    "body": "guard (${1:condition}) else {\n    ${0}\n}",
+    "description": "Guard statement"
+  },
+  "match": {
+    "prefix": "match",
+    "body": "match (${1:value}) {\n    case ${2:pattern} {\n        ${0}\n    }\n    default {\n    }\n}",
+    "description": "Match statement"
+  },
   "try catch finally": {
     "prefix": "try",
     "body": "try {\n    ${1}\n} catch (${2:err}) {\n    ${3}\n} finally {\n    ${0}\n}",
@@ -98,6 +363,31 @@
     "prefix": "rangestep",
     "body": "[${1:start}...${2:end}::${3:step}]$0",
     "description": "Inclusive stepped range"
+  },
+  "list literal": {
+    "prefix": "list",
+    "body": "[${1:items}]$0",
+    "description": "List literal"
+  },
+  "map literal": {
+    "prefix": "map",
+    "body": "map {${1:\"key\"}: ${2:value}}$0",
+    "description": "Map literal"
+  },
+  "set literal": {
+    "prefix": "set",
+    "body": "set {${1:items}}$0",
+    "description": "Set literal"
+  },
+  "vector literal": {
+    "prefix": "vec",
+    "body": "vec [${1:numbers}]$0",
+    "description": "Vector literal"
+  },
+  "matrix literal": {
+    "prefix": "mat",
+    "body": "mat [[${1:row}]]$0",
+    "description": "Matrix literal"
   },
   "bytecode": {
     "prefix": "bytecode",

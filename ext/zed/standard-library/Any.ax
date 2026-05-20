@@ -1,0 +1,4 @@
+/**
+ * Dynamic value type accepted by all type checks.
+ */
+typealias Any = Dynamic

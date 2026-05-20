@@ -1,3 +1,8 @@
+/**
+ * Example of compiler-provided IO facade calls without an explicit import.
+ *
+ * @see IO standard-library facade
+ */
 IO.Out.print("Axiom ")
 IO.Out.printLn("IO")
 

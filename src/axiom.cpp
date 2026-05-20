@@ -399,7 +399,11 @@ int main(int argc, char** argv) {
             std::filesystem::path diagnostic_path = diag.file.empty() ? cli.source_path : std::filesystem::path(diag.file);
             std::cerr << diagnostic_path.string() << ":";
             print_location(diag.range);
-            std::cerr << ": " << diag.phase << " error: " << diag.message << '\n';
+            std::cerr << ": " << diag.phase << " " << diag.severity;
+            if (!diag.code.empty()) {
+                std::cerr << " " << diag.code;
+            }
+            std::cerr << ": " << diag.message << '\n';
             print_trace(diagnostic_path, diag.range);
         }
 

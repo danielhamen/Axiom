@@ -10,4 +10,5 @@
 (namespace_declaration
   body: (declaration_block) @class.inside) @class.around
 
-(parameter) @parameter.around
+(function_expression
+  body: (block) @function.inside) @function.around

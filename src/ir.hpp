@@ -16,9 +16,27 @@ struct IrInstruction {
     bool has_source_range = false;
 };
 
+struct IrDocumentationTag {
+    std::string name;
+    std::string subject;
+    std::string type;
+    std::string text;
+};
+
+struct IrDocumentation {
+    std::string summary;
+    std::string details;
+    std::vector<IrDocumentationTag> tags;
+
+    bool empty() const {
+        return summary.empty() && details.empty() && tags.empty();
+    }
+};
+
 struct IrFunction {
     std::string name;
     bool entry = false;
+    IrDocumentation documentation;
     std::vector<IrInstruction> instructions;
 };
 

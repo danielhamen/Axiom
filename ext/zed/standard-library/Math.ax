@@ -1,0 +1,304 @@
+/**
+ * Numeric math wrappers backed by Axiom-IC bytecode operations.
+ *
+ * @see Number compiler-level numeric type
+ */
+module Math
+
+/**
+ * TRIGONOMETRY FUNCTIONS
+ */
+
+@lower
+fn acos(x: Number): Number {
+    ret bytecode("ACOS", x)
+}
+
+@lower
+fn acosh(x: Number): Number {
+    ret bytecode("ACOSH", x)
+}
+
+@lower
+fn acot(x: Number): Number {
+    ret bytecode("ACOT", x)
+}
+
+@lower
+fn acoth(x: Number): Number {
+    ret bytecode("ACOTH", x)
+}
+
+@lower
+fn acsc(x: Number): Number {
+    ret bytecode("ACSC", x)
+}
+
+@lower
+fn acsch(x: Number): Number {
+    ret bytecode("ACSCH", x)
+}
+
+@lower
+fn asec(x: Number): Number {
+    ret bytecode("ASEC", x)
+}
+
+@lower
+fn asech(x: Number): Number {
+    ret bytecode("ASECH", x)
+}
+
+@lower
+fn asin(x: Number): Number {
+    ret bytecode("ASIN", x)
+}
+
+@lower
+fn asinh(x: Number): Number {
+    ret bytecode("ASINH", x)
+}
+
+@lower
+fn atan(x: Number): Number {
+    ret bytecode("ATAN", x)
+}
+
+@lower
+fn atan2(x: Number, y: Number): Number {
+    ret bytecode("ATAN2", x, y)
+}
+
+@lower
+fn atanh(x: Number): Number {
+    ret bytecode("ATANH", x)
+}
+
+@lower
+fn cos(x: Number): Number {
+    ret bytecode("COS", x)
+}
+
+@lower
+fn cosh(x: Number): Number {
+    ret bytecode("COSH", x)
+}
+
+@lower
+fn cot(x: Number): Number {
+    ret bytecode("COT", x)
+}
+
+@lower
+fn coth(x: Number): Number {
+    ret bytecode("COTH", x)
+}
+
+@lower
+fn csc(x: Number): Number {
+    ret bytecode("CSC", x)
+}
+
+@lower
+fn csch(x: Number): Number {
+    ret bytecode("CSCH", x)
+}
+
+@lower
+fn hypot(x: Number, y: Number): Number {
+    ret bytecode("HYPOT", x, y)
+}
+
+@lower
+fn sec(x: Number): Number {
+    ret bytecode("SEC", x)
+}
+
+@lower
+fn sech(x: Number): Number {
+    ret bytecode("SECH", x)
+}
+
+@lower
+fn sin(x: Number): Number {
+    ret bytecode("SIN", x)
+}
+
+@lower
+fn sinh(x: Number): Number {
+    ret bytecode("SINH", x)
+}
+
+@lower
+fn tan(x: Number): Number {
+    ret bytecode("TAN", x)
+}
+
+@lower
+fn tanh(x: Number): Number {
+    ret bytecode("TANH", x)
+}
+
+/**
+ * LOGARITHMIC FUNCTIONS
+ */
+
+@lower
+fn ln(x: Number): Number {
+    ret bytecode("LN", x)
+}
+
+@lower
+fn log(x: Number, base: Number): Number {
+    ret bytecode("LOG", x, base)
+}
+
+@lower
+fn log2(x: Number): Number {
+    ret bytecode("LOG2", x)
+}
+
+@lower
+fn log10(x: Number): Number {
+    ret bytecode("LOG10", x)
+}
+
+/**
+ * ROOT FUNCTIONS
+ */
+
+@lower
+fn sqrt(x: Number): Number {
+    ret bytecode("SQRT", x)
+}
+
+@lower
+fn cbrt(x: Number): Number {
+    ret bytecode("CBRT", x)
+}
+
+/**
+ * POWER FUNCTIONS
+ */
+
+@lower
+fn pow(x: Number, exp: Number): Number {
+    ret bytecode("POW", x, exp)
+}
+
+@lower
+fn exp(x: Number): Number {
+    ret bytecode("EXP", x)
+}
+
+fn clamp(x: Number, min: Number, max: Number): Number {
+    let out: Any = x
+    bytecodeVoid("CLAMP", out, min, max)
+    ret out
+}
+
+/**
+ * NUMBER ANALYSIS
+ */
+
+@lower
+fn abs(x: Number): Number {
+    ret bytecode("ABS", x)
+}
+
+@lower
+fn round(x: Number): Number {
+    ret bytecode("ROUND", x)
+}
+
+@lower
+fn floor(x: Number): Number {
+    ret bytecode("FLOOR", x)
+}
+
+@lower
+fn ceil(x: Number): Number {
+    ret bytecode("CEIL", x)
+}
+
+@lower
+fn sign(x: Number): Number {
+    ret bytecode("SIGN", x)
+}
+
+@lower
+fn max(x: Number, y: Number): Number {
+    ret bytecode("MAX", x, y)
+}
+
+@lower
+fn min(x: Number, y: Number): Number {
+    ret bytecode("MIN", x, y)
+}
+
+@lower
+fn lcm(x: Int, y: Int): Int {
+    ret bytecode("LCM", x, y)
+}
+
+@lower
+fn gcd(x: Int, y: Int): Int {
+    ret bytecode("GCD", x, y)
+}
+
+@lower
+fn deg2rad(x: Number): Number {
+    ret bytecode("DEG2RAD", x)
+}
+
+@lower
+fn rad2deg(x: Number): Number {
+    ret bytecode("RAD2DEG", x)
+}
+
+export acos
+export acosh
+export acot
+export acoth
+export acsc
+export acsch
+export asec
+export asech
+export asin
+export asinh
+export atan
+export atan2
+export atanh
+export cos
+export cosh
+export cot
+export coth
+export csc
+export csch
+export hypot
+export sec
+export sech
+export sin
+export sinh
+export tan
+export tanh
+export ln
+export log
+export log2
+export log10
+export sqrt
+export cbrt
+export pow
+export exp
+export clamp
+export abs
+export round
+export floor
+export ceil
+export sign
+export max
+export min
+export lcm
+export gcd
+export deg2rad
+export rad2deg

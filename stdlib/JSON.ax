@@ -1,3 +1,8 @@
+/**
+ * JSON parsing, serialization, and file convenience helpers.
+ *
+ * @see IO compiler-provided JSON bytecode facade
+ */
 module JSON
 
 namespace JSON {

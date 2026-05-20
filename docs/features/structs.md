@@ -42,6 +42,8 @@ Instance methods inside a struct must be decorated with `@method` or `@property`
 
 Static methods use `@staticmethod`.
 
+Custom constructors use `@constructor` on an `init` instance method.
+
 `@property` methods:
 
 - cannot take parameters
@@ -50,13 +52,45 @@ Static methods use `@staticmethod`.
 
 ## Construction
 
-Struct constructors accept positional values for fields in declaration order:
+Without a custom constructor, struct constructors accept positional values for fields in declaration order:
 
 ```axiom
 let user = User("Daniel", 1)
 ```
 
-Keyword constructor arguments are currently rejected.
+To define a custom constructor:
+
+```axiom
+struct User {
+    name: String = ""
+    id: Int = 0
+
+    @constructor
+    fn init(name: String, id: Int) {
+        self.name = name
+        self.id = id
+    }
+}
+```
+
+Rules:
+
+- `@constructor` is only valid on struct methods
+- the method name must be `init`
+- it cannot also use `@method`, `@property`, or `@staticmethod`
+- it cannot declare a return type
+- only one `@constructor` is allowed per struct
+
+When a custom constructor exists, `StructName(...)` is validated against the `init` parameter list and invokes `init` on a newly created struct instance.
+
+Without a custom constructor, fields can also be supplied by name:
+
+```axiom
+let user = User(id=1, name="Daniel")
+let partial = User(id=2)
+```
+
+Named construction maps field names back onto struct field order and keeps defaults for omitted fields.
 
 ## Inheritance and Interfaces
 
@@ -72,4 +106,3 @@ Semantic checks require `extends` targets to be structs and `implements` targets
 ## Lowering
 
 Structs lower to Axiom-IC struct definitions, fields, visibility metadata, immutable field metadata, method bindings, static method bindings, and constructors.
-

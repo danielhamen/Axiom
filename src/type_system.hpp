@@ -11,18 +11,22 @@ enum class TypeKind {
     Unknown,
     Void,
     Any,
+    Function,
     Integer,
     Float,
     Number,
     Boolean,
+    Character,
     String,
     Null,
     List,
+    Tuple,
     Map,
     Set,
     Vector,
     Matrix,
     Error,
+    Union,
     Interface,
     Struct,
 };
@@ -36,14 +40,17 @@ struct Type {
     static Type unknown();
     static Type any();
     static Type void_type();
+    static Type function();
     static Type primitive(TypeKind kind);
     static Type struct_type(std::string name);
     static Type list(Type element = Type::any());
+    static Type tuple(std::vector<Type> elements);
     static Type map(Type key = Type::primitive(TypeKind::String), Type value = Type::any());
     static Type set(Type element = Type::any());
     static Type vector();
     static Type matrix();
     static Type error();
+    static Type union_type(std::vector<Type> members);
 };
 
 Type type_from_ref(const TypeRef& ref);

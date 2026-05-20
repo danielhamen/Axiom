@@ -1,0 +1,25 @@
+/**
+ * Random number helper functions backed by Axiom-IC runtime operations.
+ *
+ * @returns Number generated numeric values
+ */
+module Random
+
+@lower
+fn random(): Float {
+    ret bytecode("RAND_RANDOM")
+}
+
+@lower
+fn randomInt(min: Int, max: Int): Int {
+    ret bytecode("RAND_INT", min, max)
+}
+
+@lower
+fn randomRange(min: Float, max: Float): Float {
+    ret bytecode("RAND_RANGE", min, max)
+}
+
+export random
+export randomInt
+export randomRange

@@ -16,13 +16,17 @@ Unknown decorators are semantic errors. Duplicate decorators on the same declara
 
 ## Function Decorators
 
-`@escaping` is valid on non-method functions. Escaping functions must be callable without required arguments.
+`@escaping` is valid on non-method functions. It enables call syntax without parentheses.
 
 ```axiom
 @escaping
-fn pass() {
-    ret bytecode("NOP")
+fn assertThat(condition: Bool, msg: String?) {
+    if (!condition) {
+        IO.Out.printLn(msg)
+    }
 }
+
+assertThat 1 == 5, "bad"
 ```
 
 `@inline`, `@noinline`, and `@deprecated` are accepted on functions by the semantic analyzer. They are metadata-level decorators in the current compiler.
@@ -54,4 +58,3 @@ struct Id {
 ```
 
 Property methods use `@property`, cannot take parameters, and must declare a return type.
-

@@ -76,6 +76,7 @@ Rules:
 
 ```axiom
 let values: List<Int> = [1, 2, 3]
+let bounds: [Int, Int] = [0, 100]
 let lookup: Map<String, Int> = { "one": 1 }
 let tags: Set<String> = set { "core", "vm" }
 let direction: Vector = vec [1.0, 0.0, 0.0]
@@ -83,6 +84,15 @@ let identity: Matrix = mat [[1.0, 0.0], [0.0, 1.0]]
 ```
 
 The current runtime stores container values dynamically. Generic type arguments document intent and allow the compiler to preserve source type information, but deep container element validation is delegated to explicit bytecode operations such as `LIST_VALIDATE`, `MAP_VALIDATE`, and `SET_VALIDATE` when used.
+
+Bracketed tuple annotations are also supported for fixed-shape list values:
+
+```axiom
+let point: [Float, Float] = [1.5, 2.5]
+let nameAndAge: [String, Int] = ["Ada", 37]
+```
+
+Tuple annotations lower to the existing list runtime representation, so they are primarily a compile-time shape annotation.
 
 ## Struct and Interface Types
 

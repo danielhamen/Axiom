@@ -4,34 +4,34 @@ Decorators attach compile-time behavior to declarations.
 
 ```axiom
 @escaping
-fn pass() -> String {
-    ret "called"
+fn pass(label: String = "called") -> String {
+    ret label
 }
 
-IO.Out.printLn(pass)
+let passFn: Fn = pass
+IO.Out.printLn(pass "called")
 IO.Out.printLn(pass())
+passFn("ref")
 ```
 
 Decorators use `@name` before a declaration. Decorator arguments are reserved for future use and are parsed but not interpreted yet.
 
 ## `@escaping`
 
-`@escaping` is valid on non-method functions. It allows a bare identifier expression to call the function with no arguments.
+`@escaping` is valid on non-method functions. It allows the function to be called without parentheses.
 
 ```axiom
 @escaping
-fn timestamp() -> Any {
+fn stamp(prefix: String = "ts") -> Any {
+    IO.Out.printLn(prefix)
     ret IO.timeNow()
 }
 
-let value = timestamp
+let value = stamp "now"
 ```
 
 Rules:
 
-- The function must be callable with no arguments.
-- Required parameters are not allowed on an escaping function.
-- Defaulted parameters are allowed.
 - Struct methods cannot be `@escaping`.
 - Non-escaping functions must still be called with `()`.
 

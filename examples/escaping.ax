@@ -1,7 +1,14 @@
+/**
+ * Example of an escaping function declaration.
+ *
+ * @throws Error demonstrates escaping control flow
+ */
 @escaping
-fn pass() -> String {
-    ret "called"
+fn pass(name: String = "called") -> String {
+    ret name
 }
 
-IO.Out.printLn(pass)
+let passFn: Fn = pass
+IO.Out.printLn(pass "called")
 IO.Out.printLn(pass())
+passFn("through ref")

@@ -1,3 +1,8 @@
+/**
+ * Example of direct bytecode intrinsic calls from Axiom source.
+ *
+ * @see bytecode intrinsic compiler support
+ */
 use <math>
 use <io>
 

@@ -72,6 +72,154 @@ CASES = [
         not_contains=["runtime error", "semantic error", "parse error"],
     ),
     Case(
+        name="docstring_metadata",
+        args=["--bytecode"],
+        source="""
+            /**
+             * Returns the sum of two numbers.
+             *
+             * @returns Number sum
+             * @arg x Number any number
+             * @arg y Number any second number
+             * @throws NoError never throws
+             * @since 1.0
+             */
+            fn sum(x: Number, y: Number) -> Number {
+                ret x + y
+            }
+        """,
+        contains=[
+            '.meta function sum doc ~"Returns the sum of two numbers."',
+            '.meta function sum returns Number ~"sum"',
+            '.meta function sum arg x Number ~"any number"',
+            '.meta function sum arg y Number ~"any second number"',
+            '.meta function sum throws NoError ~"never throws"',
+            '.meta function sum tag since ~"1.0"',
+        ],
+        not_contains=["semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="lowered_stdlib_extension_methods",
+        args=["--bytecode"],
+        source="""
+            use <Char>
+            use <String>
+            use <List>
+            use <Math>
+            use <Random>
+
+            let ch: Char = 'A'
+            let code = ch.toInt()
+            let text = " axiom "
+            let trimmed = text.trim()
+            let textLength = trimmed.length
+            let items = [1, 2, 3]
+            let count = items.length
+            let first = items.get(0)
+            let wave = sin(1)
+            let roll = randomInt(1, 6)
+        """,
+        contains=[
+            "CAST_INT",
+            "STR_TRIM",
+            "STR_LEN",
+            "LIST_LEN",
+            "LIST_GET",
+            "SIN",
+            "RAND_INT",
+        ],
+        not_contains=[
+            "CALL Char_toInt",
+            "CALL String_trim",
+            "CALL String_length",
+            "CALL List_length",
+            "CALL List_get",
+            "CALL sin",
+            "CALL randomInt",
+            "semantic error",
+            "parse error",
+            "emit error",
+        ],
+    ),
+    Case(
+        name="omit_dir_decorator",
+        args=["--bytecode"],
+        source="""
+            @omitDir
+            fn hidden(): Int {
+                ret 1
+            }
+
+            fn visible(): Int {
+                ret 2
+            }
+
+            struct Tool {
+                value: Int
+
+                @omitDir
+                @method
+                fn hiddenMethod(): Int {
+                    ret self.value
+                }
+
+                @method
+                fn visibleMethod(): Int {
+                    ret self.value
+                }
+            }
+
+            fn main(): Void {
+                @omitDir
+                let hiddenAlias = visible
+                let visibleAlias = visible
+                let scopeInfo = dir()
+                let toolInfo = dir(Tool(value=1))
+            }
+        """,
+        contains=[
+            '~"visible"',
+            '~"visibleAlias"',
+            '~"visibleMethod"',
+            '~"value"',
+        ],
+        not_contains=[
+            '~"hidden"',
+            '~"hiddenAlias"',
+            '~"hiddenMethod"',
+            "semantic error",
+            "parse error",
+            "emit error",
+        ],
+    ),
+    Case(
+        name="union_type_annotations_check",
+        args=["--check"],
+        source="""
+            typealias Identifier = Int | String
+
+            fn passthrough(value: Identifier): Identifier {
+                ret value
+            }
+
+            let numeric: Identifier = 7
+            let textual: Identifier = "user"
+            let optional: Int | Null = null
+            let explicit: List<Int | String> = [1, "two"]
+        """,
+        not_contains=["semantic error", "parse error", "verify error", "emit error"],
+    ),
+    Case(
+        name="union_type_rejection_diagnostic",
+        args=["--check"],
+        source="""
+            typealias Identifier = Int | String
+            let bad: Identifier = true
+        """,
+        exit_code=1,
+        contains=["semantic error: Cannot assign Boolean to Integer | String"],
+    ),
+    Case(
         name="stdlib_surface_check",
         args=["--check"],
         source="""
@@ -294,7 +442,7 @@ CASES = [
 
             let rows = 4
             let cols = 8
-            let matrix: Matrix = mat [[Random.randomRange(0, 100) for col in [0..cols]] for row in [0..rows]]
+            let matrix: Matrix = mat [[Random.randomRange(0.0, 100.0) for col in [0..cols]] for row in [0..rows]]
             let values: List<Any> = matrix.toList()
             let unique: Set<Any> = matrix.toSet()
             let vector: Vector = values.toVector()
@@ -312,6 +460,245 @@ CASES = [
         """,
         contains=["4", "8", "32", "5"],
         not_contains=["runtime error", "semantic error", "parse error"],
+    ),
+    Case(
+        name="inline_functions_runtime",
+        source="""
+            use <IO>
+
+            let values = [0..10]
+            let evens = values.filter((x, idx) => { ret (x % 2) == 0 })
+            let doubled = evens.map((x, idx) => { ret x * 2 })
+            let total = doubled.reduce((acc, x, idx) => { ret acc + x }, 0)
+            let addOne: Fn = (x) => { ret x + 1 }
+
+            let vecValues = vec [1, 2, 3, 4]
+            let vecFiltered = vecValues.filter((x) => { ret x > 2 })
+            let vecMapped = vecFiltered.map((x) => { ret x * 10 })
+            let vecTotal = vecMapped.reduce((acc, x) => { ret acc + x }, 0)
+
+            IO.Out.printLn(evens.length)
+            IO.Out.printLn(total)
+            IO.Out.printLn(addOne(3))
+            IO.Out.printLn(vecFiltered.length)
+            IO.Out.printLn(vecTotal)
+        """,
+        contains=["5", "40", "4", "2", "70"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="tuple_type_annotations_runtime",
+        source="""
+            use <IO>
+
+            let bounds: [Int, Int] = [10, 20]
+            let values = [1, 2, 3]
+            let doubled = values.map((x) => { ret x * 2 })
+
+            IO.Out.printLn(bounds[0])
+            IO.Out.printLn(bounds[1])
+            IO.Out.printLn(doubled.length)
+        """,
+        contains=["10", "20", "3"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="struct_constructor_runtime",
+        source="""
+            use <IO>
+
+            struct Point {
+                x: Int = 0
+                y: Int = 0
+
+                @constructor
+                fn init(x: Int, y: Int) {
+                    self.x = x
+                    self.y = y
+                }
+
+                @method
+                fn sum() -> Int {
+                    ret self.x + self.y
+                }
+            }
+
+            let point = Point(3, 4)
+            IO.Out.printLn(point.x)
+            IO.Out.printLn(point.sum())
+        """,
+        contains=["3", "7"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="struct_keyword_constructor_runtime",
+        source="""
+            use <IO>
+
+            struct User {
+                imm id: Int
+                name: String = "Guest"
+                age: Int = 0
+            }
+
+            let first = User(id=7, age=4)
+            let second = User(9, name="Ada")
+
+            IO.Out.printLn(first.id)
+            IO.Out.printLn(first.name)
+            IO.Out.printLn(second.name)
+            IO.Out.printLn(second.age)
+        """,
+        contains=["7", "Guest", "Ada", "0"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="defer_runtime",
+        source="""
+            use <IO>
+
+            @defer
+            fn exit() {
+                IO.Out.printLn("Program Exitted")
+            }
+
+            IO.Out.printLn("Body")
+        """,
+        contains=["Body", "Program Exitted"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="entry_and_defer_runtime",
+        source="""
+            use <IO>
+
+            @defer
+            fn cleanup() {
+                IO.Out.printLn("cleanup")
+            }
+
+            @entry
+            fn start() -> Void {
+                IO.Out.printLn("entry")
+            }
+
+            IO.Out.printLn("init")
+        """,
+        contains=["init", "entry", "cleanup"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="char_native_runtime",
+        source="""
+            use <IO>
+            use <Char>
+
+            fn show(ch: Char) -> Char {
+                ret ch
+            }
+
+            let ch: Char = 'A'
+            IO.Out.printLn(show(ch))
+            IO.Out.printLn(ch.toInt())
+            IO.Out.printLn(typeof(ch))
+        """,
+        contains=["A", "65", "Char"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="struct_inheritance_runtime",
+        source="""
+            use <IO>
+
+            interface Named {
+                fn name() -> String
+            }
+
+            struct Base {
+                protected value: Int = 5
+
+                @method
+                fn read() -> Int {
+                    ret self.value
+                }
+            }
+
+            struct Child extends Base implements Named {
+                protected nameValue: String = "Ada"
+
+                @method
+                fn name() -> String {
+                    ret self.nameValue
+                }
+
+                @method
+                fn total() -> Int {
+                    ret self.value + 1
+                }
+            }
+
+            let child = Child()
+
+            IO.Out.printLn(child.read())
+            IO.Out.printLn(child.total())
+            IO.Out.printLn(child.name())
+        """,
+        contains=["5", "6", "Ada"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="struct_assignability_check",
+        args=["--check"],
+        source="""
+            interface Named {
+                fn name() -> String
+            }
+
+            struct Base {
+            }
+
+            struct Child extends Base implements Named {
+                @method
+                fn name() -> String {
+                    ret "Ada"
+                }
+            }
+
+            let child = Child()
+            let base: Base = child
+            let named: Named = child
+        """,
+        not_contains=["semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="struct_runtime_dispatch_and_private_access",
+        source="""
+            use <IO>
+
+            struct SecretBase {
+                private hidden: Int = 9
+
+                @method
+                fn reveal() -> Int {
+                    ret self.hidden
+                }
+            }
+
+            struct SecretChild extends SecretBase {
+                @method
+                fn plusOne() -> Int {
+                    ret self.reveal() + 1
+                }
+            }
+
+            let child = SecretChild()
+            let base: SecretBase = child
+
+            IO.Out.printLn(base.reveal())
+            IO.Out.printLn(child.plusOne())
+        """,
+        contains=["9", "10"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
     ),
     Case(
         name="language_features_check",
@@ -360,8 +747,8 @@ CASES = [
             }
 
             @escaping
-            fn ping(): String {
-                ret "pong"
+            fn ping(name: String = "pong"): String {
+                ret name
             }
 
             fn choose(status: Int): String {
@@ -411,11 +798,17 @@ CASES = [
             let person = People.make("Axiom", age=4)
             let display: String = person.displayName
             let guest = Person.guest()
-            let pong: String = ping
+            let pingRef: Fn = ping
+            let printer: Fn = IO.Out.printLn
+            let pong: String = ping "pong"
+            let matrixInfo = dir(mat [[1, 2], [3, 4]])
+            let scopeInfo = dir()
             guard (id > 0) else {
                 assert(true, "guard")
             }
             assert(true, "works")
+            printer("from ref")
+            pingRef("from ref")
             let selected = choose(401)
             let count = looped(2)
             guardVoid()
@@ -524,6 +917,203 @@ CASES = [
         ],
     ),
     Case(
+        name="invalid_constructor_decorator_diagnostic",
+        args=["--check"],
+        source="""
+            struct Broken {
+                @constructor
+                fn build() {
+                }
+            }
+        """,
+        exit_code=1,
+        contains=[
+            "semantic error: @constructor must annotate a method named `init`",
+            "-->",
+            "#L3:5",
+        ],
+    ),
+    Case(
+        name="invalid_defer_decorator_diagnostic",
+        args=["--check"],
+        source="""
+            @defer
+            fn exit(code: Int) {
+            }
+        """,
+        exit_code=1,
+        contains=[
+            "semantic error: @defer function `exit` cannot take parameters",
+            "-->",
+            "#L2:1",
+        ],
+    ),
+    Case(
+        name="invalid_entry_decorator_diagnostic",
+        args=["--check"],
+        source="""
+            @entry
+            fn start(code: Int) -> Int {
+                ret code
+            }
+        """,
+        exit_code=1,
+        contains=[
+            "semantic error: @entry function `start` cannot take parameters",
+            "semantic error: @entry function `start` must not declare a non-Void return type",
+            "-->",
+            "#L2:1",
+        ],
+    ),
+    Case(
+        name="invalid_struct_keyword_constructor_diagnostic",
+        args=["--check"],
+        source="""
+            struct User {
+                id: Int
+                name: String
+            }
+
+            let user = User(name="Ada", id=1, name="Grace")
+        """,
+        exit_code=1,
+        contains=[
+            "verify error AXV2301: Duplicate argument `name`",
+            "-->",
+            "#L6:",
+        ],
+    ),
+    Case(
+        name="verify_ret_outside_function_diagnostic",
+        args=["--check"],
+        source="""
+            ret 1
+        """,
+        exit_code=1,
+        contains=[
+            "verify error AXV1201: `ret` is only valid inside a function",
+            "#L1:1",
+        ],
+    ),
+    Case(
+        name="verify_missing_return_diagnostic",
+        args=["--check"],
+        source="""
+            fn value() -> Int {
+                let x = 1
+            }
+        """,
+        exit_code=1,
+        contains=[
+            "verify error AXV1501: Function `value` must return a value on every path",
+            "#L1:1",
+        ],
+    ),
+    Case(
+        name="verify_invalid_namespace_member_diagnostic",
+        args=["--check"],
+        source="""
+            namespace Tools {
+                struct Hidden {
+                    value: Int
+                }
+            }
+        """,
+        exit_code=1,
+        contains=[
+            "verify error AXV1301: Namespaces may only contain functions, variables, or nested namespaces",
+            "#L2:5",
+        ],
+    ),
+    Case(
+        name="verify_invalid_assignment_target_diagnostic",
+        args=["--check"],
+        source="""
+            1 = 2
+        """,
+        exit_code=1,
+        contains=[
+            "verify error AXV2201: Left side of assignment must be a variable, field, or index",
+            "#L1:1",
+        ],
+    ),
+    Case(
+        name="verify_unknown_goto_label_diagnostic",
+        args=["--check"],
+        source="""
+            goto missing
+        """,
+        exit_code=1,
+        contains=[
+            "verify error AXV1208: `goto` references unknown label `missing`",
+            "#L1:1",
+        ],
+    ),
+    Case(
+        name="private_field_access_diagnostic",
+        args=["--check"],
+        source="""
+            struct Secret {
+                private code: Int = 7
+            }
+
+            let secret = Secret()
+            let code = secret.code
+        """,
+        exit_code=1,
+        contains=["semantic error: Cannot access private field `code` on struct Secret"],
+    ),
+    Case(
+        name="protected_field_access_diagnostic",
+        args=["--check"],
+        source="""
+            struct Parent {
+                protected value: Int = 7
+            }
+
+            let parent = Parent()
+            let value = parent.value
+        """,
+        exit_code=1,
+        contains=["semantic error: Cannot access protected field `value` on struct Parent"],
+    ),
+    Case(
+        name="field_shadowing_diagnostic",
+        args=["--check"],
+        source="""
+            struct Parent {
+                value: Int
+            }
+
+            struct Child extends Parent {
+                value: Int
+            }
+        """,
+        exit_code=1,
+        contains=["semantic error: Field `value` on struct Child cannot shadow inherited field of the same name"],
+    ),
+    Case(
+        name="override_mismatch_diagnostic",
+        args=["--check"],
+        source="""
+            struct Parent {
+                @method
+                fn value(x: Int) -> Int {
+                    ret x
+                }
+            }
+
+            struct Child extends Parent {
+                @method
+                fn value(x: String) -> Int {
+                    ret 1
+                }
+            }
+        """,
+        exit_code=1,
+        contains=["semantic error: Override parameter `x` on `value` has type String, expected Integer"],
+    ),
+    Case(
         name="unexported_symbol_diagnostic",
         args=["--check"],
         extra_files={
@@ -555,7 +1145,26 @@ CASES = [
             "runtime error: IndexError",
             "-->",
             "#L",
-            "LIST_GET",
+        ],
+        not_contains=["(fn=", "(pc=", "[exec]"],
+    ),
+    Case(
+        name="defer_runtime_error",
+        source="""
+            use <IO>
+
+            @defer
+            fn exit() {
+                IO.Out.printLn("Program Exitted")
+            }
+
+            let xs = [1]
+            IO.Out.printLn(xs.get(5))
+        """,
+        exit_code=1,
+        contains=[
+            "Program Exitted",
+            "runtime error: IndexError",
         ],
         not_contains=["(fn=", "(pc=", "[exec]"],
     ),

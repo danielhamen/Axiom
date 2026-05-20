@@ -1,0 +1,98 @@
+/**
+ * Matrix extension methods for numeric matrix operations and conversions.
+ *
+ * @see Vector numeric vector helpers
+ */
+module Matrix
+
+namespace Matrix {
+    @lower
+    fn rows(self: Matrix): Int {
+        ret bytecode("MAT_ROWS", self)
+    }
+
+    @lower
+    fn cols(self: Matrix): Int {
+        ret bytecode("MAT_COLS", self)
+    }
+
+    @lower
+    fn get(self: Matrix, index: Int): Float {
+        ret bytecode("MAT_GET", self, index)
+    }
+
+    fn set(self: Matrix, index: Int, value: Number): Matrix {
+        let out = self
+        bytecodeVoid("MAT_SET", out, index, value)
+        ret out
+    }
+
+    @lower
+    fn add(self: Matrix, other: Matrix): Matrix {
+        ret bytecode("MAT_ADD", self, other)
+    }
+
+    @lower
+    fn subtract(self: Matrix, other: Matrix): Matrix {
+        ret bytecode("MAT_SUB", self, other)
+    }
+
+    @lower
+    fn multiply(self: Matrix, other: Matrix): Matrix {
+        ret bytecode("MAT_MUL", self, other)
+    }
+
+    @lower
+    fn scale(self: Matrix, factor: Number): Matrix {
+        ret bytecode("MAT_SCALE", self, factor)
+    }
+
+    @lower
+    fn transpose(self: Matrix): Matrix {
+        ret bytecode("MAT_TRANSPOSE", self)
+    }
+
+    @lower
+    fn determinant(self: Matrix): Float {
+        ret bytecode("MAT_DET", self)
+    }
+
+    @lower
+    fn inverse(self: Matrix): Matrix {
+        ret bytecode("MAT_INV", self)
+    }
+
+    @lower
+    fn rank(self: Matrix): Int {
+        ret bytecode("MAT_RANK", self)
+    }
+
+    @lower
+    fn trace(self: Matrix): Float {
+        ret bytecode("MAT_TRACE", self)
+    }
+
+    @lower
+    fn rref(self: Matrix): Matrix {
+        ret bytecode("MAT_RREF", self)
+    }
+
+    @property
+    fn length(self: Matrix): Integer {
+        ret self.rows() * self.cols()
+    }
+
+    fn toList(self: Matrix): List<Any> {
+        ret [self.get(i) for i in [0..self.length]]
+    }
+
+    fn toSet(self: Matrix): Set<Any> {
+        ret self.toList().toSet()
+    }
+
+    fn toVector(self: Matrix): Vector {
+        ret self.toList().toVector()
+    }
+}
+
+export Matrix

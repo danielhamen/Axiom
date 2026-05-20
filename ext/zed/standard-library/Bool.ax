@@ -1,0 +1,30 @@
+/**
+ * Boolean extension methods and conversions.
+ *
+ * @see Bool logical primitive type
+ */
+module Bool
+
+namespace Bool {
+    @lower
+    fn not(self: Bool): Bool {
+        ret bytecode("NOT", self)
+    }
+
+    @lower
+    fn toInt(self: Bool): Int {
+        ret bytecode("CAST_INT", self)
+    }
+
+    @lower
+    fn toFloat(self: Bool): Float {
+        ret bytecode("CAST_FLOAT", self)
+    }
+
+    @lower
+    fn toString(self: Bool): String {
+        ret bytecode("CAST_STRING", self)
+    }
+}
+
+export Bool

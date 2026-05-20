@@ -12,6 +12,8 @@ namespace axiom {
 struct CompilerDiagnostic {
     std::string file;
     std::string phase;
+    std::string code;
+    std::string severity = "error";
     std::string message;
     SourceRange range{};
 };

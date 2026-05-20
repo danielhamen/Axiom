@@ -24,6 +24,10 @@ Type Type::any() {
     return Type{TypeKind::Any, "Any"};
 }
 
+Type Type::function() {
+    return Type{TypeKind::Function, "Fn"};
+}
+
 Type Type::void_type() {
     return Type{TypeKind::Void, "Void"};
 }
@@ -34,6 +38,7 @@ Type Type::primitive(TypeKind kind) {
         case TypeKind::Float: return Type{kind, "Float"};
         case TypeKind::Number: return Type{kind, "Number"};
         case TypeKind::Boolean: return Type{kind, "Boolean"};
+        case TypeKind::Character: return Type{kind, "Char"};
         case TypeKind::String: return Type{kind, "String"};
         case TypeKind::Null: return Type{kind, "Null"};
         default: return Type::unknown();
@@ -47,6 +52,12 @@ Type Type::struct_type(std::string name) {
 Type Type::list(Type element) {
     Type out{TypeKind::List, "List"};
     out.arguments.push_back(std::move(element));
+    return out;
+}
+
+Type Type::tuple(std::vector<Type> elements) {
+    Type out{TypeKind::Tuple, "Tuple"};
+    out.arguments = std::move(elements);
     return out;
 }
 
@@ -75,7 +86,35 @@ Type Type::error() {
     return Type{TypeKind::Error, "Error"};
 }
 
+Type Type::union_type(std::vector<Type> members) {
+    Type out{TypeKind::Union, "Union"};
+    out.arguments = std::move(members);
+    return out;
+}
+
 Type type_from_ref(const TypeRef& ref) {
+    if (!ref.union_members.empty()) {
+        std::vector<Type> members;
+        members.reserve(ref.union_members.size());
+        for (const TypeRef& member_ref : ref.union_members) {
+            members.push_back(type_from_ref(member_ref));
+        }
+        Type type = Type::union_type(std::move(members));
+        type.optional = ref.optional;
+        return type;
+    }
+
+    if (ref.bracketed) {
+        std::vector<Type> elements;
+        elements.reserve(ref.generic_arguments.size());
+        for (const TypeRef& element_ref : ref.generic_arguments) {
+            elements.push_back(type_from_ref(element_ref));
+        }
+        Type type = Type::tuple(std::move(elements));
+        type.optional = ref.optional;
+        return type;
+    }
+
     const std::string lowered = lower_ascii(ref.name);
     Type type;
     if (lowered == "int" || lowered == "integer") {
@@ -86,12 +125,16 @@ Type type_from_ref(const TypeRef& ref) {
         type = Type::primitive(TypeKind::Number);
     } else if (lowered == "bool" || lowered == "boolean") {
         type = Type::primitive(TypeKind::Boolean);
+    } else if (lowered == "char" || lowered == "character") {
+        type = Type::primitive(TypeKind::Character);
     } else if (lowered == "str" || lowered == "string") {
         type = Type::primitive(TypeKind::String);
     } else if (lowered == "null") {
         type = Type::primitive(TypeKind::Null);
     } else if (lowered == "void") {
         type = Type::void_type();
+    } else if (lowered == "fn" || lowered == "function" || lowered == "callable") {
+        type = Type::function();
     } else if (lowered == "any") {
         type = Type::any();
     } else if (lowered == "list" || lowered == "array") {
@@ -116,8 +159,29 @@ Type type_from_ref(const TypeRef& ref) {
 }
 
 std::string type_to_string(const Type& type) {
+    if (type.kind == TypeKind::Union) {
+        std::string out;
+        for (std::size_t i = 0; i < type.arguments.size(); i++) {
+            if (i > 0) {
+                out += " | ";
+            }
+            out += type_to_string(type.arguments[i]);
+        }
+        return out.empty() ? "Unknown" : out;
+    }
     if (type.kind == TypeKind::List && !type.arguments.empty()) {
         return "List<" + type_to_string(type.arguments.front()) + ">";
+    }
+    if (type.kind == TypeKind::Tuple) {
+        std::string out = "[";
+        for (std::size_t i = 0; i < type.arguments.size(); i++) {
+            if (i > 0) {
+                out += ", ";
+            }
+            out += type_to_string(type.arguments[i]);
+        }
+        out += "]";
+        return out;
     }
     if (type.kind == TypeKind::Map && type.arguments.size() >= 2) {
         return "Map<" + type_to_string(type.arguments[0]) + ", " + type_to_string(type.arguments[1]) + ">";
@@ -134,14 +198,18 @@ std::string type_to_bytecode_name(const Type& type) {
         case TypeKind::Float: return "Float";
         case TypeKind::Number: return "Any";
         case TypeKind::Boolean: return "Boolean";
+        case TypeKind::Character: return "Char";
         case TypeKind::String: return "String";
         case TypeKind::Null: return "Null";
         case TypeKind::List: return "List";
+        case TypeKind::Tuple: return "List";
         case TypeKind::Map: return "Map";
         case TypeKind::Set: return "Set";
         case TypeKind::Vector: return "Vector";
         case TypeKind::Matrix: return "Matrix";
         case TypeKind::Error: return "Error";
+        case TypeKind::Union: return "Any";
+        case TypeKind::Function: return "Any";
         case TypeKind::Interface:
             return type.name;
         case TypeKind::Any:
@@ -167,6 +235,19 @@ bool is_assignable(const Type& target, const Type& value) {
         target.kind == TypeKind::Any || value.kind == TypeKind::Any || value.kind == TypeKind::Null) {
         return true;
     }
+    if (target.kind == TypeKind::Function || value.kind == TypeKind::Function) {
+        return target.kind == value.kind;
+    }
+    if (target.kind == TypeKind::Union) {
+        return std::ranges::any_of(target.arguments, [&](const Type& member) {
+            return is_assignable(member, value);
+        });
+    }
+    if (value.kind == TypeKind::Union) {
+        return std::ranges::all_of(value.arguments, [&](const Type& member) {
+            return is_assignable(target, member);
+        });
+    }
     if (target.optional && value.kind == TypeKind::Null) {
         return true;
     }
@@ -179,8 +260,30 @@ bool is_assignable(const Type& target, const Type& value) {
     if ((target.kind == TypeKind::Float || target.kind == TypeKind::Integer) && value.kind == TypeKind::Number) {
         return true;
     }
+    if (target.kind == TypeKind::List && value.kind == TypeKind::Tuple) {
+        if (target.arguments.empty()) {
+            return true;
+        }
+        return std::ranges::all_of(value.arguments, [&](const Type& element) {
+            return is_assignable(target.arguments.front(), element);
+        });
+    }
+    if (target.kind == TypeKind::Tuple && value.kind == TypeKind::Tuple) {
+        if (target.arguments.size() != value.arguments.size()) {
+            return false;
+        }
+        for (std::size_t i = 0; i < target.arguments.size(); i++) {
+            if (!is_assignable(target.arguments[i], value.arguments[i])) {
+                return false;
+            }
+        }
+        return true;
+    }
     if (target.kind != value.kind) {
         return false;
+    }
+    if (target.kind == TypeKind::List && !target.arguments.empty() && !value.arguments.empty()) {
+        return is_assignable(target.arguments.front(), value.arguments.front());
     }
     if (target.kind == TypeKind::Struct) {
         return target.name == value.name;

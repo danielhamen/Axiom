@@ -83,8 +83,10 @@ std::optional<std::string> extension_namespace_for_type(const Type& type) {
         case TypeKind::Integer: return std::string("Int");
         case TypeKind::Float: return std::string("Float");
         case TypeKind::Boolean: return std::string("Bool");
+        case TypeKind::Character: return std::string("Char");
         case TypeKind::String: return std::string("String");
         case TypeKind::List: return std::string("List");
+        case TypeKind::Tuple: return std::string("List");
         case TypeKind::Map: return std::string("Map");
         case TypeKind::Set: return std::string("Set");
         case TypeKind::Vector: return std::string("Vector");
@@ -92,6 +94,15 @@ std::optional<std::string> extension_namespace_for_type(const Type& type) {
         case TypeKind::Error: return std::string("Error");
         default: return std::nullopt;
     }
+}
+
+std::string visibility_name(Visibility visibility) {
+    switch (visibility) {
+        case Visibility::Private: return "private";
+        case Visibility::Protected: return "protected";
+        case Visibility::Public: return "public";
+    }
+    return "public";
 }
 
 bool has_decorator(const std::vector<Decorator>& decorators, const std::string& name) {
@@ -105,12 +116,17 @@ bool has_decorator(const std::vector<Decorator>& decorators, const std::string& 
 
 bool is_known_decorator(const std::string& name) {
     return name == "escaping" ||
+           name == "defer" ||
+           name == "entry" ||
            name == "method" ||
            name == "staticmethod" ||
+           name == "constructor" ||
            name == "property" ||
            name == "inline" ||
            name == "noinline" ||
-           name == "deprecated";
+           name == "deprecated" ||
+           name == "lower" ||
+           name == "omitDir";
 }
 
 bool can_call_without_arguments(const Symbol& symbol) {
@@ -123,6 +139,12 @@ bool can_call_without_arguments(const Symbol& symbol) {
         }
     }
     return true;
+}
+
+std::optional<std::string> io_callable_target(const std::string& name) {
+    return (is_io_callable(name) || name == "System.out.print" || name == "System.out.printLn")
+               ? std::optional<std::string>(name)
+               : std::nullopt;
 }
 
 std::string upper_ascii(std::string value) {
@@ -143,6 +165,7 @@ const LiteralExpression* string_literal(const Expression* expr) {
 bool is_mutating_extension_method(TypeKind kind, const std::string& method) {
     switch (kind) {
         case TypeKind::List:
+        case TypeKind::Tuple:
             return method == "push" || method == "pop" || method == "fill" ||
                    method == "insert" || method == "erase" || method == "clear" ||
                    method == "reverse" || method == "sort" || method == "set";
@@ -157,6 +180,40 @@ bool is_mutating_extension_method(TypeKind kind, const std::string& method) {
         default:
             return false;
     }
+}
+
+Type tuple_element_fallback(const Type& tuple) {
+    if (tuple.arguments.empty()) {
+        return Type::any();
+    }
+    const Type& first = tuple.arguments.front();
+    for (std::size_t i = 1; i < tuple.arguments.size(); i++) {
+        if (!is_assignable(first, tuple.arguments[i]) || !is_assignable(tuple.arguments[i], first)) {
+            return Type::any();
+        }
+    }
+    return first;
+}
+
+std::optional<std::size_t> integer_literal_index(const Expression* expr) {
+    auto* literal = dynamic_cast<const LiteralExpression*>(expr);
+    if (literal == nullptr || literal->token.kind != TokenKind::Integer) {
+        return std::nullopt;
+    }
+    try {
+        long long value = std::stoll(literal->token.lexeme);
+        if (value < 0) {
+            return std::nullopt;
+        }
+        return static_cast<std::size_t>(value);
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+std::string method_owner_name(const std::string& qualified_method_name) {
+    const std::size_t dot = qualified_method_name.rfind('.');
+    return dot == std::string::npos ? "" : qualified_method_name.substr(0, dot);
 }
 
 std::vector<std::size_t> mutating_bytecode_operand_indices(const std::string& opcode,
@@ -229,6 +286,8 @@ private:
     void declare_builtins() {
         declare_function("bytecode", Type::any());
         declare_function("bytecodeVoid", Type::void_type());
+        declare_function("dir", Type::list(Type::primitive(TypeKind::String)));
+        declare_builtin_collection_methods();
     }
 
     void declare_function(const std::string& name, Type return_type) {
@@ -238,6 +297,49 @@ private:
         symbol.emitted_name = mangle_function_name(name);
         symbol.type = std::move(return_type);
         result_.symbols.declare(std::move(symbol));
+    }
+
+    void declare_builtin_collection_methods() {
+        declare_builtin_method("List.filter", Type::list(Type::any()),
+                               {{"self", Type::list(Type::any()), false, false},
+                                {"callback", Type::function(), false, false}});
+        declare_builtin_method("List.map", Type::list(Type::any()),
+                               {{"self", Type::list(Type::any()), false, false},
+                                {"callback", Type::function(), false, false}});
+        declare_builtin_method("List.reduce", Type::any(),
+                               {{"self", Type::list(Type::any()), false, false},
+                                {"callback", Type::function(), false, false}});
+        declare_builtin_method("List.reduce", Type::any(),
+                               {{"self", Type::list(Type::any()), false, false},
+                                {"callback", Type::function(), false, false},
+                                {"initial", Type::any(), false, false}});
+
+        declare_builtin_method("Vector.filter", Type::vector(),
+                               {{"self", Type::vector(), false, false},
+                                {"callback", Type::function(), false, false}});
+        declare_builtin_method("Vector.map", Type::vector(),
+                               {{"self", Type::vector(), false, false},
+                                {"callback", Type::function(), false, false}});
+        declare_builtin_method("Vector.reduce", Type::any(),
+                               {{"self", Type::vector(), false, false},
+                                {"callback", Type::function(), false, false}});
+        declare_builtin_method("Vector.reduce", Type::any(),
+                               {{"self", Type::vector(), false, false},
+                                {"callback", Type::function(), false, false},
+                                {"initial", Type::any(), false, false}});
+    }
+
+    void declare_builtin_method(const std::string& name,
+                                Type return_type,
+                                std::vector<ParameterSymbol> parameters) {
+        Symbol symbol;
+        symbol.kind = SymbolKind::Function;
+        symbol.name = name;
+        symbol.emitted_name = mangle_function_name(name);
+        symbol.type = std::move(return_type);
+        symbol.parameters = std::move(parameters);
+        result_.function_overloads[name].push_back(symbol);
+        result_.symbols.declare(symbol);
     }
 
     void collect_explicit_exports(const Program& program) {
@@ -323,6 +425,17 @@ private:
     Type resolve_type_ref(const TypeRef& ref,
                           bool validate_unknown = true,
                           std::unordered_set<std::string>* active_aliases = nullptr) {
+        if (!ref.union_members.empty()) {
+            std::vector<Type> members;
+            members.reserve(ref.union_members.size());
+            for (const TypeRef& member : ref.union_members) {
+                members.push_back(resolve_type_ref(member, validate_unknown, active_aliases));
+            }
+            Type resolved = Type::union_type(std::move(members));
+            resolved.optional = ref.optional;
+            return resolved;
+        }
+
         auto alias_it = type_alias_declarations_.find(ref.name);
         if (alias_it != type_alias_declarations_.end()) {
             std::unordered_set<std::string> local_active;
@@ -333,7 +446,12 @@ private:
         }
 
         Type resolved = type_from_ref(ref);
-        if (resolved.kind == TypeKind::List && !ref.generic_arguments.empty()) {
+        if (resolved.kind == TypeKind::Tuple) {
+            resolved.arguments.clear();
+            for (const TypeRef& element : ref.generic_arguments) {
+                resolved.arguments.push_back(resolve_type_ref(element, validate_unknown, active_aliases));
+            }
+        } else if (resolved.kind == TypeKind::List && !ref.generic_arguments.empty()) {
             resolved.arguments.clear();
             resolved.arguments.push_back(resolve_type_ref(ref.generic_arguments.front(), validate_unknown, active_aliases));
         } else if (resolved.kind == TypeKind::Map) {
@@ -364,7 +482,7 @@ private:
                 return Type::unknown();
             }
         }
-        if (validate_unknown && !ref.generic_arguments.empty() &&
+        if (validate_unknown && !ref.bracketed && !ref.generic_arguments.empty() &&
             resolved.kind != TypeKind::List && resolved.kind != TypeKind::Map && resolved.kind != TypeKind::Set) {
             diagnostic_type(ref, "Type " + ref.name + " does not accept generic arguments");
         }
@@ -383,6 +501,155 @@ private:
         diag.message = std::move(message);
         diag.range = decorator.range;
         result_.diagnostics.push_back(std::move(diag));
+    }
+
+    const Symbol* struct_symbol(const std::string& name) const {
+        const Symbol* symbol = result_.symbols.resolve_global(name);
+        return symbol != nullptr && symbol->kind == SymbolKind::Struct ? symbol : nullptr;
+    }
+
+    bool struct_derives_from(const std::string& child, const std::string& ancestor) const {
+        if (child.empty() || ancestor.empty()) {
+            return false;
+        }
+        if (child == ancestor) {
+            return true;
+        }
+        std::unordered_set<std::string> seen;
+        std::string current = child;
+        while (!current.empty() && seen.insert(current).second) {
+            const Symbol* symbol = struct_symbol(current);
+            if (symbol == nullptr || symbol->parent_struct.empty()) {
+                return false;
+            }
+            if (symbol->parent_struct == ancestor) {
+                return true;
+            }
+            current = symbol->parent_struct;
+        }
+        return false;
+    }
+
+    bool is_struct_access_context(const std::string& owner) const {
+        if (current_struct_name_.empty()) {
+            return false;
+        }
+        return struct_derives_from(current_struct_name_, owner);
+    }
+
+    bool struct_implements_interface(const std::string& struct_name, const std::string& interface_name) const {
+        if (struct_name.empty() || interface_name.empty()) {
+            return false;
+        }
+        std::unordered_set<std::string> seen;
+        std::vector<std::string> pending{struct_name};
+        while (!pending.empty()) {
+            std::string current = pending.back();
+            pending.pop_back();
+            if (!seen.insert(current).second) {
+                continue;
+            }
+            const Symbol* st = struct_symbol(current);
+            if (st == nullptr) {
+                continue;
+            }
+            for (const std::string& iface : st->interfaces) {
+                if (iface == interface_name) {
+                    return true;
+                }
+            }
+            if (!st->parent_struct.empty()) {
+                pending.push_back(st->parent_struct);
+            }
+        }
+        return false;
+    }
+
+    bool can_access_visibility(const std::string& owner, Visibility visibility) const {
+        switch (visibility) {
+            case Visibility::Public:
+                return true;
+            case Visibility::Private:
+                return !current_struct_name_.empty() && current_struct_name_ == owner;
+            case Visibility::Protected:
+                return is_struct_access_context(owner);
+        }
+        return false;
+    }
+
+    bool semantic_is_assignable(const Type& target, const Type& value) const {
+        if (target.kind == TypeKind::Union) {
+            if (value.kind == TypeKind::Union) {
+                return std::ranges::all_of(value.arguments, [&](const Type& value_member) {
+                    return semantic_is_assignable(target, value_member);
+                });
+            }
+            return std::ranges::any_of(target.arguments, [&](const Type& member) {
+                return semantic_is_assignable(member, value);
+            });
+        }
+        if (value.kind == TypeKind::Union) {
+            return std::ranges::all_of(value.arguments, [&](const Type& member) {
+                return semantic_is_assignable(target, member);
+            });
+        }
+        if (is_assignable(target, value)) {
+            return true;
+        }
+        if (target.kind == TypeKind::Interface && value.kind == TypeKind::Struct) {
+            return struct_implements_interface(value.name, target.name);
+        }
+        if (target.kind == TypeKind::Struct && value.kind == TypeKind::Struct) {
+            return struct_derives_from(value.name, target.name);
+        }
+        return false;
+    }
+
+    const StructFieldSymbol* find_struct_field(const std::string& type_name,
+                                               const std::string& field_name,
+                                               std::string* owner_name = nullptr) const {
+        std::unordered_set<std::string> seen;
+        std::string current = type_name;
+        while (!current.empty() && seen.insert(current).second) {
+            const Symbol* st = struct_symbol(current);
+            if (st == nullptr) {
+                return nullptr;
+            }
+            for (const StructFieldSymbol& field : st->fields) {
+                if (field.name == field_name) {
+                    if (owner_name != nullptr) {
+                        *owner_name = current;
+                    }
+                    return &field;
+                }
+            }
+            current = st->parent_struct;
+        }
+        return nullptr;
+    }
+
+    const Symbol* find_struct_method(const std::string& type_name,
+                                     const std::string& method_name,
+                                     bool static_method,
+                                     std::string* owner_name = nullptr) const {
+        std::unordered_set<std::string> seen;
+        std::string current = type_name;
+        while (!current.empty() && seen.insert(current).second) {
+            const std::string qualified = current + "." + method_name;
+            const Symbol* method = result_.symbols.resolve_global(qualified);
+            if (method != nullptr && method->kind == SymbolKind::Function && method->static_method == static_method) {
+                if (owner_name != nullptr) {
+                    *owner_name = current;
+                }
+                return method;
+            }
+            const Symbol* st = struct_symbol(current);
+            if (st == nullptr) {
+                return nullptr;
+            }
+            current = st->parent_struct;
+        }
+        return nullptr;
     }
 
     void validate_decorators(const std::vector<Decorator>& decorators,
@@ -410,6 +677,12 @@ private:
                 }
                 continue;
             }
+            if (decorator.name == "constructor") {
+                if (!is_struct_method) {
+                    diagnostic_decorator(decorator, "@constructor is only valid on struct methods");
+                }
+                continue;
+            }
             if (decorator.name == "property") {
                 if (!is_struct_method && !is_namespace_member) {
                     diagnostic_decorator(decorator, "@property is only valid on struct methods or namespace extension methods");
@@ -422,13 +695,37 @@ private:
                 }
                 continue;
             }
+            if (decorator.name == "defer") {
+                if (target != "function" || is_struct_method || is_namespace_member) {
+                    diagnostic_decorator(decorator, "@defer is only valid on top-level non-method functions");
+                }
+                continue;
+            }
+            if (decorator.name == "entry") {
+                if (target != "function" || is_struct_method || is_namespace_member) {
+                    diagnostic_decorator(decorator, "@entry is only valid on top-level non-method functions");
+                }
+                continue;
+            }
             if (decorator.name == "inline" || decorator.name == "noinline") {
                 if (target != "function") {
                     diagnostic_decorator(decorator, "@" + decorator.name + " is only valid on functions");
                 }
                 continue;
             }
+            if (decorator.name == "lower") {
+                if (target != "function" || is_struct_method) {
+                    diagnostic_decorator(decorator, "@lower is only valid on functions and namespace extension methods");
+                }
+                continue;
+            }
             if (decorator.name == "deprecated") {
+                continue;
+            }
+            if (decorator.name == "omitDir") {
+                if (target != "function" && target != "variable") {
+                    diagnostic_decorator(decorator, "@omitDir is only valid on functions, methods, and callable variables");
+                }
                 continue;
             }
         }
@@ -482,10 +779,26 @@ private:
                                      bool is_namespace_member = false) {
         validate_decorators(fn.decorators, "function", is_struct_method, is_namespace_member);
         const bool has_property = has_decorator(fn.decorators, "property");
+        const bool has_constructor = has_decorator(fn.decorators, "constructor");
+        const bool has_defer = has_decorator(fn.decorators, "defer");
+        const bool has_entry = has_decorator(fn.decorators, "entry");
         if (is_struct_method) {
             const bool has_method = has_decorator(fn.decorators, "method");
             const bool has_staticmethod = has_decorator(fn.decorators, "staticmethod");
-            if (is_static_struct_method) {
+            if (has_constructor) {
+                if (is_static_struct_method) {
+                    diagnostic(fn, "@constructor is not valid on static struct method `" + fn.name + "`");
+                }
+                if (fn.name != "init") {
+                    diagnostic(fn, "@constructor must annotate a method named `init`");
+                }
+                if (has_method || has_staticmethod || has_property) {
+                    diagnostic(fn, "@constructor method `" + fn.name + "` cannot also use @method, @staticmethod, or @property");
+                }
+                if (fn.return_type.has_value()) {
+                    diagnostic(fn, "@constructor method `" + fn.name + "` cannot declare a return type");
+                }
+            } else if (is_static_struct_method) {
                 if (!has_staticmethod) {
                     diagnostic(fn, "Static struct method `" + fn.name + "` must be annotated with @staticmethod");
                 }
@@ -505,6 +818,45 @@ private:
             }
         } else if (has_property && !is_namespace_member) {
             diagnostic(fn, "@property is only valid on struct methods or namespace extension methods");
+        } else if (has_constructor) {
+            diagnostic(fn, "@constructor is only valid on struct methods");
+        }
+        if (has_defer) {
+            if (is_struct_method || is_namespace_member) {
+                diagnostic(fn, "@defer is only valid on top-level non-method functions");
+            }
+            if (!fn.parameters.empty()) {
+                diagnostic(fn, "@defer function `" + fn.name + "` cannot take parameters");
+            }
+            if (fn.return_type.has_value()) {
+                const Type return_type = resolve_type_ref(*fn.return_type, false);
+                if (return_type.kind != TypeKind::Void) {
+                    diagnostic(fn, "@defer function `" + fn.name + "` must not declare a non-Void return type");
+                }
+            }
+            if (has_decorator(fn.decorators, "escaping")) {
+                diagnostic(fn, "@defer function `" + fn.name + "` cannot also use @escaping");
+            }
+        }
+        if (has_entry) {
+            if (is_struct_method || is_namespace_member) {
+                diagnostic(fn, "@entry is only valid on top-level non-method functions");
+            }
+            if (!fn.parameters.empty()) {
+                diagnostic(fn, "@entry function `" + fn.name + "` cannot take parameters");
+            }
+            if (fn.return_type.has_value()) {
+                const Type return_type = resolve_type_ref(*fn.return_type, false);
+                if (return_type.kind != TypeKind::Void) {
+                    diagnostic(fn, "@entry function `" + fn.name + "` must not declare a non-Void return type");
+                }
+            }
+            if (has_defer) {
+                diagnostic(fn, "@entry function `" + fn.name + "` cannot also use @defer");
+            }
+            if (has_decorator(fn.decorators, "escaping")) {
+                diagnostic(fn, "@entry function `" + fn.name + "` cannot also use @escaping");
+            }
         }
         if (has_property) {
             if (is_struct_method && !fn.parameters.empty()) {
@@ -539,7 +891,7 @@ private:
             }
             if (parameter.default_value) {
                 Type default_type = infer_expression(*parameter.default_value);
-                if (!is_assignable(parameter_type, default_type)) {
+                if (!semantic_is_assignable(parameter_type, default_type)) {
                     SemanticDiagnostic diag;
                     diag.message = "Default value for parameter `" + parameter.name + "` has type " +
                                    type_to_string(default_type) + ", expected " + type_to_string(parameter_type);
@@ -551,20 +903,56 @@ private:
         if (fn.return_type) {
             resolve_type_ref(*fn.return_type);
         }
-        if (has_decorator(fn.decorators, "escaping")) {
-            Symbol candidate;
-            candidate.name = fn.name;
-            for (const Parameter& parameter : fn.parameters) {
-                candidate.parameters.push_back(ParameterSymbol{
-                    parameter.name,
-                    parameter.type ? resolve_type_ref(*parameter.type, false) : Type::any(),
-                    parameter.default_value != nullptr,
-                    parameter.keyword_only,
-                });
+    }
+
+    bool same_declared_type(const std::optional<TypeRef>& lhs, const std::optional<TypeRef>& rhs) {
+        const Type left = lhs ? resolve_type_ref(*lhs, false) : Type::any();
+        const Type right = rhs ? resolve_type_ref(*rhs, false) : Type::any();
+        return type_to_string(left) == type_to_string(right);
+    }
+
+    void validate_override_signature(const StructDeclaration& st,
+                                     const FunctionDeclaration& method,
+                                     bool method_is_static,
+                                     const Symbol& parent_method) {
+        if (parent_method.static_method != method_is_static) {
+            diagnostic(method, "Method `" + method.name + "` on struct " + st.name +
+                               " cannot change static/instance kind from inherited declaration");
+            return;
+        }
+        if (parent_method.property_method != has_decorator(method.decorators, "property")) {
+            diagnostic(method, "Method `" + method.name + "` on struct " + st.name +
+                               " cannot change property/method kind from inherited declaration");
+        }
+        std::size_t parent_offset = parent_method.static_method ? 0 : 1;
+        if (parent_method.parameters.size() < parent_offset ||
+            method.parameters.size() != parent_method.parameters.size() - parent_offset) {
+            diagnostic(method, "Override for `" + method.name + "` on struct " + st.name +
+                               " must keep the same parameter count as the inherited method");
+            return;
+        }
+        for (std::size_t i = 0; i < method.parameters.size(); i++) {
+            const Parameter& parameter = method.parameters[i];
+            const ParameterSymbol& parent_parameter = parent_method.parameters[i + parent_offset];
+            if (parameter.keyword_only != parent_parameter.keyword_only) {
+                diagnostic(method, "Override for `" + method.name + "` on struct " + st.name +
+                                   " must preserve keyword-only parameter positions");
             }
-            if (!can_call_without_arguments(candidate)) {
-                diagnostic(fn, "@escaping function `" + fn.name + "` must be callable with no arguments");
+            const Type parameter_type = parameter.type ? resolve_type_ref(*parameter.type, false) : Type::any();
+            if (type_to_string(parameter_type) != type_to_string(parent_parameter.type)) {
+                SemanticDiagnostic diag;
+                diag.message = "Override parameter `" + parameter.name + "` on `" + method.name +
+                               "` has type " + type_to_string(parameter_type) + ", expected " +
+                               type_to_string(parent_parameter.type);
+                diag.range = parameter.range;
+                result_.diagnostics.push_back(std::move(diag));
             }
+        }
+        const Type method_return = method.return_type ? resolve_type_ref(*method.return_type, false) : Type::any();
+        if (!semantic_is_assignable(parent_method.type, method_return)) {
+            diagnostic(method, "Override for `" + method.name + "` on struct " + st.name +
+                               " has return type " + type_to_string(method_return) + ", expected " +
+                               type_to_string(parent_method.type));
         }
     }
 
@@ -598,29 +986,94 @@ private:
             Type field_type = field->type ? resolve_type_ref(*field->type) : Type::any();
             if (field->default_value) {
                 Type default_type = infer_expression(*field->default_value);
-                if (!is_assignable(field_type, default_type)) {
+                if (!semantic_is_assignable(field_type, default_type)) {
                     diagnostic(*field, "Default value for field `" + field->name + "` has type " +
                                        type_to_string(default_type) + ", expected " + type_to_string(field_type));
                 }
             }
         }
 
-        for (const TypeRef& interface_ref : st.interfaces) {
-            const Symbol* iface = result_.symbols.resolve_global(interface_ref.name);
-            if (iface == nullptr || iface->kind != SymbolKind::Interface) {
-                continue;
+        if (const Symbol* parent = st.parent ? struct_symbol(st.parent->name) : nullptr; parent != nullptr) {
+            for (const auto& field : st.fields) {
+                if (find_struct_field(parent->name, field->name) != nullptr) {
+                    diagnostic(*field, "Field `" + field->name + "` on struct " + st.name +
+                                       " cannot shadow inherited field of the same name");
+                }
             }
-            for (const StructFieldSymbol& required : iface->fields) {
-                bool implemented = false;
-                for (const auto& method : st.methods) {
-                    if (method->function && method->function->name == required.name) {
-                        implemented = true;
-                        break;
+            for (const auto& method : st.methods) {
+                if (!method->function) {
+                    continue;
+                }
+                std::string inherited_owner;
+                if (const Symbol* inherited = find_struct_method(parent->name,
+                                                                 method->function->name,
+                                                                 method->is_static,
+                                                                 &inherited_owner);
+                    inherited != nullptr) {
+                    validate_override_signature(st, *method->function, method->is_static, *inherited);
+                } else {
+                    const Symbol* opposite = find_struct_method(parent->name,
+                                                                method->function->name,
+                                                                !method->is_static,
+                                                                &inherited_owner);
+                    if (opposite != nullptr) {
+                        diagnostic(*method->function, "Method `" + method->function->name + "` on struct " +
+                                                      st.name +
+                                                      " cannot change static/instance kind from inherited declaration");
                     }
                 }
-                if (!implemented) {
+            }
+        }
+
+        for (const TypeRef& interface_ref : st.interfaces) {
+            const InterfaceDeclaration* iface = nullptr;
+            if (auto it = interface_declarations_.find(interface_ref.name); it != interface_declarations_.end()) {
+                iface = it->second;
+            }
+            if (iface == nullptr) {
+                continue;
+            }
+            for (const auto& required : iface->methods) {
+                std::string owner_name;
+                const Symbol* implemented = find_struct_method(st.name, required->name, false, &owner_name);
+                if (implemented == nullptr) {
                     diagnostic(st, "Struct " + st.name + " implements " + interface_ref.name +
-                                   " but is missing method `" + required.name + "`");
+                                   " but is missing method `" + required->name + "`");
+                    continue;
+                }
+                if (implemented->property_method) {
+                    diagnostic(*required, "Interface method `" + required->name +
+                                          "` cannot be implemented by a property on struct " + st.name);
+                }
+                if (implemented->parameters.size() < 1 ||
+                    implemented->parameters.size() - 1 != required->parameters.size()) {
+                    diagnostic(st, "Method `" + required->name + "` on struct " + st.name +
+                                   " does not match interface `" + interface_ref.name +
+                                   "` parameter count");
+                    continue;
+                }
+                for (std::size_t i = 0; i < required->parameters.size(); i++) {
+                    const Type required_type = required->parameters[i].type
+                                                   ? resolve_type_ref(*required->parameters[i].type, false)
+                                                   : Type::any();
+                    const ParameterSymbol& implemented_param = implemented->parameters[i + 1];
+                    if (required->parameters[i].keyword_only != implemented_param.keyword_only) {
+                        diagnostic(st, "Method `" + required->name + "` on struct " + st.name +
+                                       " must preserve keyword-only parameters from interface `" +
+                                       interface_ref.name + "`");
+                    }
+                    if (type_to_string(required_type) != type_to_string(implemented_param.type)) {
+                        diagnostic(st, "Method `" + required->name + "` on struct " + st.name +
+                                       " has parameter type " + type_to_string(implemented_param.type) +
+                                       ", expected " + type_to_string(required_type) + " from interface `" +
+                                       interface_ref.name + "`");
+                    }
+                }
+                const Type required_return = required->return_type ? resolve_type_ref(*required->return_type, false) : Type::any();
+                if (!semantic_is_assignable(required_return, implemented->type)) {
+                    diagnostic(st, "Method `" + required->name + "` on struct " + st.name +
+                                   " has return type " + type_to_string(implemented->type) + ", expected " +
+                                   type_to_string(required_return) + " from interface `" + interface_ref.name + "`");
                 }
             }
         }
@@ -666,6 +1119,7 @@ private:
             if (auto* fn = dynamic_cast<FunctionDeclaration*>(declaration.get())) {
                 collect_function_symbol(*fn, fn->name, mangle_function_name(fn->name));
             } else if (auto* iface = dynamic_cast<InterfaceDeclaration*>(declaration.get())) {
+                interface_declarations_[iface->name] = iface;
                 Symbol symbol;
                 symbol.kind = SymbolKind::Interface;
                 symbol.name = iface->name;
@@ -676,17 +1130,26 @@ private:
                         method->name,
                         method->return_type ? resolve_type_ref(*method->return_type, false) : Type::any(),
                         true,
+                        false,
+                        Visibility::Public,
+                        false,
                     });
                 }
                 if (!result_.symbols.declare(std::move(symbol))) {
                     diagnostic(*iface, "Duplicate global symbol: " + iface->name);
                 }
             } else if (auto* st = dynamic_cast<StructDeclaration*>(declaration.get())) {
+                struct_declarations_[st->name] = st;
                 Symbol symbol;
                 symbol.kind = SymbolKind::Struct;
                 symbol.name = st->name;
                 symbol.type = Type::struct_type(st->name);
                 symbol.exported = explicit_exports_.contains(st->name);
+                symbol.parent_struct = st->parent ? st->parent->name : "";
+                for (const TypeRef& interface_ref : st->interfaces) {
+                    symbol.interfaces.push_back(interface_ref.name);
+                }
+                bool found_constructor = false;
                 std::unordered_set<std::string> fields;
                 for (const auto& field : st->fields) {
                     if (!fields.insert(field->name).second) {
@@ -696,7 +1159,30 @@ private:
                         field->name,
                         field->type ? resolve_type_ref(*field->type, false) : Type::any(),
                         field->immutable,
+                        field->default_value != nullptr,
+                        field->visibility,
+                        false,
                     });
+                }
+                for (const auto& method : st->methods) {
+                    if (!method->function || !has_decorator(method->function->decorators, "constructor")) {
+                        continue;
+                    }
+                    if (found_constructor) {
+                        diagnostic(*method->function, "Struct `" + st->name + "` can only define one @constructor method");
+                        continue;
+                    }
+                    found_constructor = true;
+                    symbol.constructor_method = true;
+                    symbol.constructor_emitted_name = st->name + "_" + method->function->name;
+                    for (const Parameter& parameter : method->function->parameters) {
+                        symbol.parameters.push_back(ParameterSymbol{
+                            parameter.name,
+                            parameter.type ? resolve_type_ref(*parameter.type, false) : Type::any(),
+                            parameter.default_value != nullptr,
+                            parameter.keyword_only,
+                        });
+                    }
                 }
                 if (!result_.symbols.declare(std::move(symbol))) {
                     diagnostic(*st, "Duplicate global symbol: " + st->name);
@@ -740,6 +1226,30 @@ private:
     void collect_function_symbol(const FunctionDeclaration& fn,
                                  const std::string& source_name,
                                  const std::string& emitted_name) {
+        const bool deferred = has_decorator(fn.decorators, "defer");
+        const bool entry = has_decorator(fn.decorators, "entry");
+        if (entry) {
+            if (!entry_function_name_.empty()) {
+                diagnostic(fn, "Multiple @entry functions are not allowed; first entry is `" + entry_function_name_ + "`");
+            } else {
+                entry_function_name_ = source_name;
+            }
+        }
+        auto overload_it = result_.function_overloads.find(source_name);
+        if ((deferred || entry) && overload_it != result_.function_overloads.end() && !overload_it->second.empty()) {
+            diagnostic(fn, "@" + std::string(deferred ? "defer" : "entry") + " function `" + source_name + "` cannot be overloaded");
+        } else if (!deferred && !entry && overload_it != result_.function_overloads.end()) {
+            for (const Symbol& overload : overload_it->second) {
+                if (overload.deferred) {
+                    diagnostic(fn, "Function `" + source_name + "` cannot overload an @defer function");
+                    break;
+                }
+                if (overload.entry) {
+                    diagnostic(fn, "Function `" + source_name + "` cannot overload an @entry function");
+                    break;
+                }
+            }
+        }
         Symbol symbol;
         symbol.kind = SymbolKind::Function;
         symbol.name = source_name;
@@ -747,6 +1257,10 @@ private:
         symbol.type = fn.return_type ? resolve_type_ref(*fn.return_type, false) : Type::any();
         symbol.property_method = has_decorator(fn.decorators, "property");
         symbol.escaping = has_decorator(fn.decorators, "escaping");
+        symbol.deferred = deferred;
+        symbol.entry = entry;
+        symbol.lowered = has_decorator(fn.decorators, "lower");
+        symbol.omit_dir = has_decorator(fn.decorators, "omitDir");
         symbol.exported = explicit_exports_.contains(source_name);
         for (const Parameter& parameter : fn.parameters) {
             symbol.parameters.push_back(ParameterSymbol{
@@ -789,8 +1303,12 @@ private:
         method_symbol.type = method.function->return_type ? resolve_type_ref(*method.function->return_type, false) : Type::any();
         method_symbol.static_method = method.is_static;
         method_symbol.property_method = has_decorator(method.function->decorators, "property");
+        method_symbol.constructor_method = has_decorator(method.function->decorators, "constructor");
         method_symbol.escaping = false;
+        method_symbol.lowered = has_decorator(method.function->decorators, "lower");
+        method_symbol.omit_dir = has_decorator(method.function->decorators, "omitDir");
         method_symbol.exported = false;
+        method_symbol.visibility = method.visibility;
         if (!method.is_static) {
             method_symbol.parameters.push_back(ParameterSymbol{"self", Type::struct_type(st.name), false, false});
         }
@@ -866,7 +1384,8 @@ private:
                 if (method->function) {
                     analyze_function(*method->function,
                                      st->name + "." + method->function->name,
-                                     method->is_static ? "" : st->name);
+                                     st->name,
+                                     !method->is_static);
                 }
             }
         } else if (auto* ns = dynamic_cast<const NamespaceDeclaration*>(&statement)) {
@@ -917,7 +1436,7 @@ private:
     void analyze_variable(const VariableDeclaration& var) {
         Type declared = var.type ? resolve_type_ref(*var.type) : Type::unknown();
         Type init = var.initializer ? infer_expression(*var.initializer) : Type::primitive(TypeKind::Null);
-        if (declared.kind != TypeKind::Unknown && !is_assignable(declared, init)) {
+        if (declared.kind != TypeKind::Unknown && !semantic_is_assignable(declared, init)) {
             diagnostic(var, "Cannot assign " + type_to_string(init) + " to " + type_to_string(declared));
         }
         Symbol symbol;
@@ -925,6 +1444,10 @@ private:
         symbol.name = var.name;
         symbol.type = declared.kind == TypeKind::Unknown ? init : declared;
         symbol.immutable = var.immutable;
+        if (var.initializer) {
+            symbol.callable_target = resolve_function_reference(*var.initializer);
+        }
+        symbol.omit_dir = has_decorator(var.decorators, "omitDir");
         if (!result_.symbols.declare(std::move(symbol))) {
             diagnostic(var, "Duplicate local symbol: " + var.name);
         }
@@ -932,16 +1455,21 @@ private:
 
     void analyze_function(const FunctionDeclaration& fn,
                           const std::string& symbol_name,
-                          const std::string& self_type = "") {
+                          const std::string& owner_struct = "",
+                          bool bind_self = false) {
         const Symbol* fn_symbol = result_.symbols.resolve_global(symbol_name);
+        const std::string previous_struct = current_struct_name_;
+        const bool previous_static = current_method_static_;
         current_return_type_ = fn_symbol == nullptr ? Type::any() : fn_symbol->type;
+        current_struct_name_ = owner_struct;
+        current_method_static_ = !owner_struct.empty() && fn_symbol != nullptr && fn_symbol->static_method;
         in_function_++;
         result_.symbols.push_scope();
-        if (!self_type.empty()) {
+        if (bind_self && !owner_struct.empty()) {
             Symbol self;
             self.kind = SymbolKind::Variable;
             self.name = "self";
-            self.type = Type::struct_type(self_type);
+            self.type = Type::struct_type(owner_struct);
             self.immutable = true;
             result_.symbols.declare(std::move(self));
         }
@@ -966,6 +1494,8 @@ private:
         result_.symbols.pop_scope();
         in_function_--;
         current_return_type_ = Type::void_type();
+        current_struct_name_ = previous_struct;
+        current_method_static_ = previous_static;
     }
 
     void analyze_namespace(const NamespaceDeclaration& ns, const std::string& prefix) {
@@ -998,7 +1528,7 @@ private:
         }
         Type value = ret.value ? infer_expression(*ret.value) : Type::void_type();
         if (current_return_type_.kind != TypeKind::Any && current_return_type_.kind != TypeKind::Unknown &&
-            !is_assignable(current_return_type_, value)) {
+            !semantic_is_assignable(current_return_type_, value)) {
             diagnostic(ret, "Cannot return " + type_to_string(value) + " from function returning " +
                             type_to_string(current_return_type_));
         }
@@ -1098,12 +1628,7 @@ private:
                 return Type::unknown();
             }
             if (symbol->kind == SymbolKind::Function) {
-                if (const Symbol* escaping = resolve_bare_escaping_function(ident->name)) {
-                    return escaping->type;
-                }
-                diagnostic(*ident, "Function `" + ident->name +
-                                   "` must be called with `()` unless it is marked @escaping");
-                return Type::unknown();
+                return Type::function();
             }
             if (symbol->kind != SymbolKind::Variable && symbol->kind != SymbolKind::Namespace) {
                 diagnostic(*ident, "Symbol `" + ident->name + "` is not a value");
@@ -1111,10 +1636,15 @@ private:
             }
             return symbol->type;
         }
+        if (auto* fn = dynamic_cast<const FunctionExpression*>(&expr)) {
+            analyze_function_expression(*fn);
+            return Type::function();
+        }
         if (auto* lit = dynamic_cast<const LiteralExpression*>(&expr)) {
             switch (lit->token.kind) {
                 case TokenKind::Integer: return Type::primitive(TypeKind::Integer);
                 case TokenKind::Float: return Type::primitive(TypeKind::Float);
+                case TokenKind::Char: return Type::primitive(TypeKind::Character);
                 case TokenKind::String: return Type::primitive(TypeKind::String);
                 case TokenKind::KeywordTrue:
                 case TokenKind::KeywordFalse:
@@ -1158,10 +1688,14 @@ private:
                 if (symbol == nullptr) {
                     diagnostic(*target, "Unknown assignment target: " + target->name);
                 } else {
+                    if (symbol->type.kind == TypeKind::Function || !symbol->callable_target.empty()) {
+                        diagnostic(*target, "Function reference bindings cannot be reassigned");
+                        return symbol->type;
+                    }
                     if (symbol->immutable) {
                         diagnostic(*target, "Cannot assign to immutable binding: " + target->name);
                     }
-                    if (!is_assignable(symbol->type, value)) {
+                    if (!semantic_is_assignable(symbol->type, value)) {
                         diagnostic(*assignment, "Cannot assign " + type_to_string(value) + " to " +
                                                 type_to_string(symbol->type));
                     }
@@ -1170,24 +1704,21 @@ private:
             } else if (auto* member = dynamic_cast<MemberExpression*>(assignment->target.get())) {
                 Type object_type = member->object ? infer_expression(*member->object) : Type::unknown();
                 if (object_type.kind == TypeKind::Struct) {
-                    const Symbol* st = result_.symbols.resolve_global(object_type.name);
-                    const StructFieldSymbol* field = nullptr;
-                    if (st != nullptr) {
-                        for (const StructFieldSymbol& candidate : st->fields) {
-                            if (candidate.name == member->member) {
-                                field = &candidate;
-                                break;
-                            }
-                        }
-                    }
+                    std::string field_owner;
+                    const StructFieldSymbol* field = find_struct_field(object_type.name, member->member, &field_owner);
                     if (field == nullptr) {
                         diagnostic(*member, "Unknown field " + member->member + " on struct " + object_type.name);
                     } else {
+                        if (!can_access_visibility(field_owner, field->visibility)) {
+                            diagnostic(*member, "Cannot assign " + visibility_name(field->visibility) +
+                                               " field `" + member->member + "` on struct " + field_owner);
+                            return Type::unknown();
+                        }
                         if (field->immutable) {
                             diagnostic(*member, "Cannot assign to immutable field `" + member->member +
                                                 "` on struct " + object_type.name);
                         }
-                        if (!is_assignable(field->type, value)) {
+                        if (!semantic_is_assignable(field->type, value)) {
                             diagnostic(*assignment, "Cannot assign " + type_to_string(value) + " to field `" +
                                                     member->member + "` of type " + type_to_string(field->type));
                         }
@@ -1216,6 +1747,13 @@ private:
             if ((object.kind == TypeKind::List || object.kind == TypeKind::Set) && !object.arguments.empty()) {
                 return object.arguments.front();
             }
+            if (object.kind == TypeKind::Tuple) {
+                if (std::optional<std::size_t> idx = integer_literal_index(index->index.get());
+                    idx.has_value() && *idx < object.arguments.size()) {
+                    return object.arguments[*idx];
+                }
+                return tuple_element_fallback(object);
+            }
             if (object.kind == TypeKind::Map && object.arguments.size() >= 2) {
                 return object.arguments[1];
             }
@@ -1240,10 +1778,15 @@ private:
                 result_.symbols.pop_scope();
                 return Type::list(element);
             }
-            for (const auto& item : list->elements) {
-                element = infer_expression(*item);
+            if (list->elements.empty()) {
+                return Type::list();
             }
-            return Type::list(element);
+            std::vector<Type> elements;
+            elements.reserve(list->elements.size());
+            for (const auto& item : list->elements) {
+                elements.push_back(infer_expression(*item));
+            }
+            return Type::tuple(std::move(elements));
         }
         if (auto* map = dynamic_cast<const MapExpression*>(&expr)) {
             Type value = Type::any();
@@ -1353,6 +1896,9 @@ private:
         if ((iterable.kind == TypeKind::List || iterable.kind == TypeKind::Set) && !iterable.arguments.empty()) {
             return iterable.arguments.front();
         }
+        if (iterable.kind == TypeKind::Tuple) {
+            return tuple_element_fallback(iterable);
+        }
         if (iterable.kind == TypeKind::Map && iterable.arguments.size() >= 2) {
             return iterable.arguments[1];
         }
@@ -1374,21 +1920,47 @@ private:
     }
 
     Type infer_call(const CallExpression& call) {
-        std::string callee = dotted_name(call.callee.get());
+        std::string callee = callable_target_name(call.callee.get());
         for (const auto& arg : call.arguments) {
             if (arg.value) {
                 infer_expression(*arg.value);
             }
         }
+        if (auto* lambda = dynamic_cast<const FunctionExpression*>(call.callee.get())) {
+            validate_inline_function_call(*lambda, call);
+            return Type::any();
+        }
         if (callee == "bytecode" || callee == "bytecodeVoid") {
+            if (call.implicit) {
+                diagnostic(call, "Function `" + callee + "` must use `()` unless it is marked @escaping");
+            }
             validate_bytecode_intrinsic_call(call, callee == "bytecodeVoid");
             return callee == "bytecode" ? Type::any() : Type::void_type();
         }
+        if (callee == "dir") {
+            if (call.implicit) {
+                diagnostic(call, "Function `dir` must use `()` unless it is marked @escaping");
+            }
+            if (call.arguments.size() > 1) {
+                diagnostic(call, "dir expects 0 or 1 argument(s)");
+            }
+            return Type::list(Type::primitive(TypeKind::String));
+        }
         if (is_io_callable(callee)) {
+            if (call.implicit) {
+                diagnostic(call, "Function `" + callee + "` must use `()` unless it is marked @escaping");
+            }
             return io_call_type(callee);
         }
         if (callee == "System.out.print" || callee == "System.out.printLn") {
+            if (call.implicit) {
+                diagnostic(call, "Function `" + callee + "` must use `()` unless it is marked @escaping");
+            }
             return Type::void_type();
+        }
+        if (const FunctionExpression* lambda = resolve_lambda(callee)) {
+            validate_inline_function_call(*lambda, call);
+            return Type::any();
         }
         if (auto* member = dynamic_cast<const MemberExpression*>(call.callee.get())) {
             const std::string owner = dotted_name(member->object.get());
@@ -1444,34 +2016,89 @@ private:
             diagnostic(call, "Symbol is not callable: " + callee);
             return Type::unknown();
         }
+        if (is_collection_callback_method(callee)) {
+            validate_collection_callback_method(callee, call);
+        }
+        if (call.implicit && !symbol->escaping) {
+            diagnostic(call, "Function `" + callee + "` must use `()` unless it is marked @escaping");
+        }
         validate_call_argument_types(*symbol, call, false, std::nullopt);
         return symbol->type;
     }
 
     void validate_struct_constructor_call(const Symbol& symbol, const CallExpression& call) {
-        if (!call.arguments.empty()) {
-            for (const CallArgument& arg : call.arguments) {
-                if (!arg.name.empty()) {
-                    SemanticDiagnostic diag;
-                    diag.message = "Struct constructor `" + symbol.name +
-                                   "` does not support keyword argument `" + arg.name + "`";
-                    diag.range = arg.range;
-                    result_.diagnostics.push_back(std::move(diag));
-                }
+        if (symbol.constructor_method) {
+            Symbol ctor_symbol;
+            ctor_symbol.kind = SymbolKind::Function;
+            ctor_symbol.name = symbol.name + ".init";
+            ctor_symbol.parameters = symbol.parameters;
+            if (!call_match_score(ctor_symbol, call, false).has_value()) {
+                diagnostic(call, "No constructor overload of " + symbol.name + " matches the provided arguments");
+                return;
             }
-        }
-        if (call.arguments.size() > symbol.fields.size()) {
-            diagnostic(call, "Struct constructor `" + symbol.name + "` expects at most " +
-                             std::to_string(symbol.fields.size()) + " argument(s), got " +
-                             std::to_string(call.arguments.size()));
+            validate_call_argument_types(ctor_symbol, call, false, std::nullopt);
             return;
         }
-        for (std::size_t i = 0; i < call.arguments.size(); i++) {
+        std::size_t positional_count = 0;
+        std::unordered_set<std::string> seen_keywords;
+        std::vector<bool> assigned(symbol.fields.size(), false);
+        for (const CallArgument& arg : call.arguments) {
+            if (arg.name.empty()) {
+                positional_count++;
+                continue;
+            }
+            if (!seen_keywords.insert(arg.name).second) {
+                SemanticDiagnostic diag;
+                diag.message = "Duplicate keyword argument: " + arg.name;
+                diag.range = arg.range;
+                result_.diagnostics.push_back(std::move(diag));
+                continue;
+            }
+            bool found = false;
+            for (std::size_t i = 0; i < symbol.fields.size(); i++) {
+                if (symbol.fields[i].name == arg.name) {
+                    found = true;
+                    if (i < positional_count) {
+                        SemanticDiagnostic diag;
+                        diag.message = "Constructor field `" + arg.name + "` for `" + symbol.name +
+                                       "` was already assigned positionally";
+                        diag.range = arg.range;
+                        result_.diagnostics.push_back(std::move(diag));
+                    } else {
+                        assigned[i] = true;
+                    }
+                    Type value_type = arg.value ? infer_expression(*arg.value) : Type::primitive(TypeKind::Null);
+                    if (!semantic_is_assignable(symbol.fields[i].type, value_type)) {
+                        SemanticDiagnostic diag;
+                        diag.message = "Constructor argument for field `" + symbol.fields[i].name + "` on `" +
+                                       symbol.name + "` has type " + type_to_string(value_type) + ", expected " +
+                                       type_to_string(symbol.fields[i].type);
+                        diag.range = arg.range;
+                        result_.diagnostics.push_back(std::move(diag));
+                    }
+                    break;
+                }
+            }
+            if (!found) {
+                SemanticDiagnostic diag;
+                diag.message = "Unknown constructor field `" + arg.name + "` for `" + symbol.name + "`";
+                diag.range = arg.range;
+                result_.diagnostics.push_back(std::move(diag));
+            }
+        }
+        if (positional_count > symbol.fields.size()) {
+            diagnostic(call, "Struct constructor `" + symbol.name + "` expects at most " +
+                             std::to_string(symbol.fields.size()) + " argument(s), got " +
+                             std::to_string(positional_count));
+            return;
+        }
+        for (std::size_t i = 0; i < positional_count; i++) {
+            assigned[i] = true;
             if (!call.arguments[i].name.empty()) {
                 continue;
             }
             Type value_type = call.arguments[i].value ? infer_expression(*call.arguments[i].value) : Type::primitive(TypeKind::Null);
-            if (!is_assignable(symbol.fields[i].type, value_type)) {
+            if (!semantic_is_assignable(symbol.fields[i].type, value_type)) {
                 SemanticDiagnostic diag;
                 diag.message = "Constructor argument for field `" + symbol.fields[i].name + "` on `" +
                                symbol.name + "` has type " + type_to_string(value_type) + ", expected " +
@@ -1480,18 +2107,24 @@ private:
                 result_.diagnostics.push_back(std::move(diag));
             }
         }
+        for (std::size_t i = 0; i < symbol.fields.size(); i++) {
+            if (!assigned[i] && !symbol.fields[i].has_default) {
+                diagnostic(call, "Struct constructor `" + symbol.name + "` is missing required field `" +
+                                 symbol.fields[i].name + "`");
+            }
+        }
     }
 
     const Symbol* resolve_static_member_call(const MemberExpression& member, const CallExpression& call) {
         const std::string owner = dotted_name(member.object.get());
-        const std::string callee = dotted_name(&member);
         const Symbol* owner_symbol = result_.symbols.resolve_global(owner);
         if (owner_symbol != nullptr && owner_symbol->kind == SymbolKind::Struct) {
-            const Symbol* method = resolve_call_symbol(callee, call);
+            std::string method_owner;
+            const Symbol* method = find_struct_method(owner_symbol->name, member.member, true, &method_owner);
             if (method != nullptr && method->kind == SymbolKind::Function) {
-                if (!method->static_method) {
-                    diagnostic(call, "Instance method `" + callee + "` must be called on a " +
-                                     owner_symbol->name + " value");
+                if (!can_access_visibility(method_owner, method->visibility)) {
+                    diagnostic(call, "Cannot access " + visibility_name(method->visibility) + " static method `" +
+                                     member.member + "` on struct " + method_owner);
                     return nullptr;
                 }
                 validate_call_argument_types(*method, call, false, std::nullopt);
@@ -1505,12 +2138,12 @@ private:
                                       const Type& object_type,
                                       const CallExpression& call) {
         if (object_type.kind == TypeKind::Struct) {
-            const std::string method_name = object_type.name + "." + member.member;
-            const Symbol* method = resolve_call_symbol(method_name, call, true);
+            std::string method_owner;
+            const Symbol* method = find_struct_method(object_type.name, member.member, false, &method_owner);
             if (method != nullptr && method->kind == SymbolKind::Function) {
-                if (method->static_method) {
-                    diagnostic(call, "Static method `" + method_name + "` must be called as " +
-                                     object_type.name + "." + member.member + "(...)");
+                if (!can_access_visibility(method_owner, method->visibility)) {
+                    diagnostic(call, "Cannot access " + visibility_name(method->visibility) + " method `" +
+                                     member.member + "` on struct " + method_owner);
                     return nullptr;
                 }
                 validate_call_argument_types(*method, call, true, object_type);
@@ -1717,24 +2350,6 @@ private:
         return score;
     }
 
-    const Symbol* resolve_bare_escaping_function(const std::string& name) const {
-        auto overload_it = result_.function_overloads.find(name);
-        if (overload_it != result_.function_overloads.end()) {
-            for (const Symbol& overload : overload_it->second) {
-                if (overload.escaping && can_call_without_arguments(overload)) {
-                    return &overload;
-                }
-            }
-            return nullptr;
-        }
-        const Symbol* symbol = result_.symbols.resolve_global(name);
-        if (symbol != nullptr && symbol->kind == SymbolKind::Function &&
-            symbol->escaping && can_call_without_arguments(*symbol)) {
-            return symbol;
-        }
-        return nullptr;
-    }
-
     void validate_call_argument_types(const Symbol& symbol,
                                       const CallExpression& call,
                                       bool skip_implicit_receiver,
@@ -1745,7 +2360,7 @@ private:
         for (const ParameterSymbol& parameter : symbol.parameters) {
             if (skip_implicit_receiver && !skipped_receiver && parameter.name == "self") {
                 skipped_receiver = true;
-                if (receiver_type.has_value() && !is_assignable(parameter.type, *receiver_type)) {
+                if (receiver_type.has_value() && !semantic_is_assignable(parameter.type, *receiver_type)) {
                     diagnostic(call, "Receiver for `" + symbol.name + "` has type " +
                                      type_to_string(*receiver_type) + ", expected " +
                                      type_to_string(parameter.type));
@@ -1790,7 +2405,7 @@ private:
                 }
                 parameter = keyword_it->second;
             }
-            if (parameter != nullptr && !is_assignable(parameter->type, arg_type)) {
+            if (parameter != nullptr && !semantic_is_assignable(parameter->type, arg_type)) {
                 SemanticDiagnostic diag;
                 diag.message = "Argument `" + parameter->name + "` for `" + symbol.name + "` has type " +
                                type_to_string(arg_type) + ", expected " + type_to_string(parameter->type);
@@ -1803,7 +2418,10 @@ private:
     Type infer_member(const MemberExpression& member) {
         const std::string name = dotted_name(&member);
         if (const Symbol* symbol = result_.symbols.resolve_global(name)) {
-            return symbol->type;
+            return symbol->kind == SymbolKind::Function ? Type::function() : symbol->type;
+        }
+        if (io_callable_target(name).has_value()) {
+            return Type::function();
         }
         Type object_type = member.object ? infer_expression(*member.object) : Type::unknown();
         if (object_type.kind == TypeKind::Any) {
@@ -1825,16 +2443,26 @@ private:
         if (st == nullptr || st->kind != SymbolKind::Struct) {
             return Type::unknown();
         }
-        for (const StructFieldSymbol& field : st->fields) {
-            if (field.name == member.member) {
-                return field.type;
+        std::string field_owner;
+        if (const StructFieldSymbol* field = find_struct_field(object_type.name, member.member, &field_owner)) {
+            if (!can_access_visibility(field_owner, field->visibility)) {
+                diagnostic(member, "Cannot access " + visibility_name(field->visibility) + " field `" +
+                                   member.member + "` on struct " + field_owner);
+                return Type::unknown();
             }
+            return field->type;
         }
-        if (const Symbol* property = result_.symbols.resolve_global(object_type.name + "." + member.member);
+        std::string property_owner;
+        if (const Symbol* property = find_struct_method(object_type.name, member.member, false, &property_owner);
             property != nullptr &&
             property->kind == SymbolKind::Function &&
             property->property_method &&
             !property->static_method) {
+            if (!can_access_visibility(property_owner, property->visibility)) {
+                diagnostic(member, "Cannot access " + visibility_name(property->visibility) + " property `" +
+                                   member.member + "` on struct " + property_owner);
+                return Type::unknown();
+            }
             return property->type;
         }
         diagnostic(member, "Unknown field " + member.member + " on struct " + object_type.name);
@@ -1852,12 +2480,143 @@ private:
         return "";
     }
 
+    std::string resolve_function_reference(const Expression& expr) const {
+        if (auto* fn = dynamic_cast<const FunctionExpression*>(&expr)) {
+            return fn->generated_name;
+        }
+        if (auto* ident = dynamic_cast<const IdentifierExpression*>(&expr)) {
+            if (const Symbol* local = result_.symbols.resolve(ident->name);
+                local != nullptr && local->kind == SymbolKind::Variable && !local->callable_target.empty()) {
+                return local->callable_target;
+            }
+            if (const Symbol* symbol = result_.symbols.resolve(ident->name);
+                symbol != nullptr && symbol->kind == SymbolKind::Function) {
+                return ident->name;
+            }
+        }
+        if (auto* member = dynamic_cast<const MemberExpression*>(&expr)) {
+            const std::string name = dotted_name(member);
+            if (const Symbol* symbol = result_.symbols.resolve_global(name);
+                symbol != nullptr && symbol->kind == SymbolKind::Function) {
+                return name;
+            }
+            if (std::optional<std::string> io = io_callable_target(name)) {
+                return *io;
+            }
+        }
+        return "";
+    }
+
+    std::string callable_target_name(const Expression* expr) const {
+        if (expr != nullptr) {
+            if (auto target = resolve_function_reference(*expr); !target.empty()) {
+                return target;
+            }
+        }
+        return dotted_name(expr);
+    }
+
+    void analyze_function_expression(const FunctionExpression& fn) {
+        if (analyzed_lambdas_.contains(fn.generated_name)) {
+            return;
+        }
+        analyzed_lambdas_.insert(fn.generated_name);
+        lambdas_[fn.generated_name] = &fn;
+        in_function_++;
+        Type previous_return = current_return_type_;
+        current_return_type_ = Type::any();
+        result_.symbols.push_scope();
+        for (const Parameter& parameter : fn.parameters) {
+            Symbol symbol;
+            symbol.kind = SymbolKind::Variable;
+            symbol.name = parameter.name;
+            symbol.type = parameter.type ? resolve_type_ref(*parameter.type) : Type::any();
+            symbol.immutable = true;
+            result_.symbols.declare(std::move(symbol));
+        }
+        if (fn.body) {
+            for (const auto& statement : fn.body->statements) {
+                analyze_statement(*statement);
+            }
+        }
+        result_.symbols.pop_scope();
+        current_return_type_ = previous_return;
+        in_function_--;
+    }
+
+    void validate_inline_function_call(const FunctionExpression& fn, const CallExpression& call) {
+        if (call.arguments.size() > fn.parameters.size()) {
+            diagnostic(call, "Too many positional arguments for inline function");
+        }
+    }
+
+    bool is_collection_callback_method(const std::string& name) const {
+        return name == "List.filter" || name == "List.map" || name == "List.reduce" ||
+               name == "Vector.filter" || name == "Vector.map" || name == "Vector.reduce";
+    }
+
+    const FunctionExpression* resolve_lambda(const std::string& name) const {
+        auto it = lambdas_.find(name);
+        return it == lambdas_.end() ? nullptr : it->second;
+    }
+
+    std::size_t callback_parameter_count(const Expression& callback) const {
+        if (auto* fn = dynamic_cast<const FunctionExpression*>(&callback)) {
+            return fn->parameters.size();
+        }
+        const std::string target = resolve_function_reference(callback);
+        if (const FunctionExpression* lambda = resolve_lambda(target)) {
+            return lambda->parameters.size();
+        }
+        if (!target.empty()) {
+            auto overload_it = result_.function_overloads.find(target);
+            if (overload_it != result_.function_overloads.end() && !overload_it->second.empty()) {
+                return overload_it->second.front().parameters.size();
+            }
+            if (const Symbol* symbol = result_.symbols.resolve_global(target);
+                symbol != nullptr && symbol->kind == SymbolKind::Function) {
+                return symbol->parameters.size();
+            }
+        }
+        return 0;
+    }
+
+    void validate_collection_callback_method(const std::string& callee, const CallExpression& call) {
+        if (call.arguments.empty() || call.arguments.front().value == nullptr) {
+            diagnostic(call, callee + " requires a callback");
+            return;
+        }
+        const Expression& callback = *call.arguments.front().value;
+        const std::string target = resolve_function_reference(callback);
+        if (target.empty()) {
+            diagnostic(call, callee + " callback must be a named or inline function");
+            return;
+        }
+        const std::size_t arity = callback_parameter_count(callback);
+        if ((callee == "List.filter" || callee == "List.map" || callee == "Vector.filter" || callee == "Vector.map")) {
+            if (arity < 1 || arity > 2) {
+                diagnostic(call, callee + " callback must take 1 or 2 parameters");
+            }
+        } else {
+            if (arity < 2 || arity > 3) {
+                diagnostic(call, callee + " callback must take 2 or 3 parameters");
+            }
+        }
+    }
+
     SemanticResult result_;
     std::unordered_map<std::string, std::size_t> overload_counts_;
     std::unordered_map<std::string, const TypeAliasDeclaration*> type_alias_declarations_;
+    std::unordered_map<std::string, const StructDeclaration*> struct_declarations_;
+    std::unordered_map<std::string, const InterfaceDeclaration*> interface_declarations_;
     std::unordered_set<std::string> explicit_exports_;
     std::unordered_map<std::string, SourceRange> export_ranges_;
     std::unordered_set<std::string> exportable_symbols_;
+    std::unordered_map<std::string, const FunctionExpression*> lambdas_;
+    std::unordered_set<std::string> analyzed_lambdas_;
+    std::string entry_function_name_;
+    std::string current_struct_name_;
+    bool current_method_static_ = false;
     int in_function_ = 0;
     Type current_return_type_ = Type::void_type();
     int loop_depth_ = 0;

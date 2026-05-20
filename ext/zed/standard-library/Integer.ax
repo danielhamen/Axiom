@@ -1,0 +1,6 @@
+/**
+ * Integer numeric value type.
+ *
+ * @see Int standard-library integer helpers
+ */
+typealias Integer = Int

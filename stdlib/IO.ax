@@ -1,3 +1,8 @@
+/**
+ * Compiler-provided IO facade for text, file, and JSON operations.
+ *
+ * @see JSON structured data helpers
+ */
 module IO
 
 // IO is a compiler-provided standard-library facade.

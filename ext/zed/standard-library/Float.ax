@@ -1,0 +1,60 @@
+/**
+ * Floating-point extension methods and numeric conversions.
+ *
+ * @see Number compiler-level numeric type
+ */
+module Float
+
+namespace Float {
+    @lower
+    fn abs(self: Float): Float {
+        ret bytecode("ABS", self)
+    }
+
+    @lower
+    fn round(self: Float): Float {
+        ret bytecode("ROUND", self)
+    }
+
+    @lower
+    fn floor(self: Float): Float {
+        ret bytecode("FLOOR", self)
+    }
+
+    @lower
+    fn ceil(self: Float): Float {
+        ret bytecode("CEIL", self)
+    }
+
+    @lower
+    fn sqrt(self: Float): Float {
+        ret bytecode("SQRT", self)
+    }
+
+    @lower
+    fn toInt(self: Float): Int {
+        ret bytecode("CAST_INT", self)
+    }
+
+    @lower
+    fn toBool(self: Float): Bool {
+        ret bytecode("CAST_BOOL", self)
+    }
+
+    @lower
+    fn toString(self: Float): String {
+        ret bytecode("CAST_STRING", self)
+    }
+
+    @lower
+    fn isNaN(self: Float): Bool {
+        ret bytecode("IS_NAN", self)
+    }
+
+    @lower
+    fn isInf(self: Float): Bool {
+        ret bytecode("IS_INF", self)
+    }
+}
+
+export Float

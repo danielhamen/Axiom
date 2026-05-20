@@ -42,6 +42,7 @@ enum class AstKind {
     BinaryExpression,
     AssignmentExpression,
     CallExpression,
+    FunctionExpression,
     MemberExpression,
     IndexExpression,
     ListExpression,
@@ -71,6 +72,8 @@ struct Statement : AstNode {
 struct TypeRef {
     std::string name;
     std::vector<TypeRef> generic_arguments;
+    std::vector<TypeRef> union_members;
+    bool bracketed = false;
     bool optional = false;
     SourceRange range{};
 };
@@ -78,6 +81,25 @@ struct TypeRef {
 struct Decorator {
     std::string name;
     SourceRange range{};
+};
+
+struct DocumentationTag {
+    std::string name;
+    std::string subject;
+    std::string type;
+    std::string text;
+    SourceRange range{};
+};
+
+struct Documentation {
+    std::string summary;
+    std::string details;
+    std::vector<DocumentationTag> tags;
+    SourceRange range{};
+
+    bool empty() const {
+        return summary.empty() && details.empty() && tags.empty();
+    }
 };
 
 struct Program : AstNode {
@@ -96,6 +118,7 @@ struct UseDeclaration : Statement {
 struct ModuleDeclaration : Statement {
     std::string name;
     std::vector<Decorator> decorators;
+    Documentation documentation;
     bool exported = false;
 
     ModuleDeclaration() : Statement(AstKind::ModuleDeclaration) {}
@@ -111,6 +134,7 @@ struct TypeAliasDeclaration : Statement {
     std::string name;
     TypeRef target;
     std::vector<Decorator> decorators;
+    Documentation documentation;
     bool exported = false;
 
     TypeAliasDeclaration() : Statement(AstKind::TypeAliasDeclaration) {}
@@ -120,6 +144,7 @@ struct NamespaceDeclaration : Statement {
     std::string name;
     std::vector<std::unique_ptr<Statement>> declarations;
     std::vector<Decorator> decorators;
+    Documentation documentation;
     bool exported = false;
 
     NamespaceDeclaration() : Statement(AstKind::NamespaceDeclaration) {}
@@ -131,6 +156,7 @@ struct VariableDeclaration : Statement {
     std::optional<TypeRef> type;
     std::unique_ptr<Expression> initializer;
     std::vector<Decorator> decorators;
+    Documentation documentation;
     bool exported = false;
 
     VariableDeclaration() : Statement(AstKind::VariableDeclaration) {}
@@ -156,6 +182,7 @@ struct FunctionDeclaration : Statement {
     std::optional<TypeRef> return_type;
     std::unique_ptr<BlockStatement> body;
     std::vector<Decorator> decorators;
+    Documentation documentation;
     bool exported = false;
 
     FunctionDeclaration() : Statement(AstKind::FunctionDeclaration) {}
@@ -173,6 +200,7 @@ struct StructField : AstNode {
     std::string name;
     std::optional<TypeRef> type;
     std::unique_ptr<Expression> default_value;
+    Documentation documentation;
 
     StructField() : AstNode(AstKind::StructField) {}
 };
@@ -193,6 +221,7 @@ struct StructDeclaration : Statement {
     std::vector<std::unique_ptr<StructField>> fields;
     std::vector<std::unique_ptr<StructMethod>> methods;
     std::vector<Decorator> decorators;
+    Documentation documentation;
     bool exported = false;
 
     StructDeclaration() : Statement(AstKind::StructDeclaration) {}
@@ -202,6 +231,7 @@ struct InterfaceMethod : AstNode {
     std::string name;
     std::vector<Parameter> parameters;
     std::optional<TypeRef> return_type;
+    Documentation documentation;
 
     InterfaceMethod() : AstNode(AstKind::InterfaceMethod) {}
 };
@@ -210,6 +240,7 @@ struct InterfaceDeclaration : Statement {
     std::string name;
     std::vector<std::unique_ptr<InterfaceMethod>> methods;
     std::vector<Decorator> decorators;
+    Documentation documentation;
     bool exported = false;
 
     InterfaceDeclaration() : Statement(AstKind::InterfaceDeclaration) {}
@@ -339,8 +370,17 @@ struct CallArgument {
 struct CallExpression : Expression {
     std::unique_ptr<Expression> callee;
     std::vector<CallArgument> arguments;
+    bool implicit = false;
 
     CallExpression() : Expression(AstKind::CallExpression) {}
+};
+
+struct FunctionExpression : Expression {
+    std::vector<Parameter> parameters;
+    std::unique_ptr<BlockStatement> body;
+    std::string generated_name;
+
+    FunctionExpression() : Expression(AstKind::FunctionExpression) {}
 };
 
 struct MemberExpression : Expression {

@@ -1,2 +1,5 @@
 grammars/
 node_modules/
+target/
+extension.wasm
+server/__pycache__/

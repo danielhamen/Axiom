@@ -29,20 +29,33 @@ struct StructFieldSymbol {
     std::string name;
     Type type = Type::any();
     bool immutable = false;
+    bool has_default = false;
+    Visibility visibility = Visibility::Public;
+    bool omit_dir = false;
 };
 
 struct Symbol {
     SymbolKind kind = SymbolKind::Variable;
     std::string name;
     std::string emitted_name;
+    std::string callable_target;
     Type type = Type::unknown();
     bool immutable = false;
     bool static_method = false;
     bool property_method = false;
+    bool constructor_method = false;
     bool escaping = false;
+    bool deferred = false;
+    bool entry = false;
+    bool lowered = false;
+    bool omit_dir = false;
     bool exported = false;
+    Visibility visibility = Visibility::Public;
     std::vector<ParameterSymbol> parameters;
     std::vector<StructFieldSymbol> fields;
+    std::string constructor_emitted_name;
+    std::string parent_struct;
+    std::vector<std::string> interfaces;
 };
 
 class SymbolTable {

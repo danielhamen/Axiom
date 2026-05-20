@@ -29,6 +29,8 @@ enum class TokenKind : std::uint16_t {
     Integer,
     Float,
     String,
+    Char,
+    DocComment,
 
     KeywordUse,
     KeywordModule,
@@ -88,6 +90,7 @@ enum class TokenKind : std::uint16_t {
     InclusiveRange,
     DoubleColon,
     Arrow,
+    FatArrow,
 
     Plus,
     Minus,

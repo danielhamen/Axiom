@@ -1,0 +1,4 @@
+/**
+ * Null literal type.
+ */
+typealias Null = null

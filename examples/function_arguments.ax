@@ -1,3 +1,8 @@
+/**
+ * Example functions covering default, positional, and keyword-only arguments.
+ *
+ * @arg x Float example numeric argument
+ */
 fn round(x: Float = 3.0) -> Float {
     ret x
 }

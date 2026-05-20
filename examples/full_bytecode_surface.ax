@@ -1,3 +1,8 @@
+/**
+ * Example exercising the broad Axiom-IC bytecode operation surface.
+ *
+ * @see bytecode operation imports
+ */
 use <arithmetic>
 use <comparison>
 use <control_flow>

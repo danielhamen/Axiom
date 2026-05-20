@@ -1,0 +1,4 @@
+/**
+ * Unit return type for functions that do not return a value.
+ */
+typealias Void = Null

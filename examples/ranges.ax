@@ -1,3 +1,8 @@
+/**
+ * Example range iteration and list range construction.
+ *
+ * @see List range-backed collection examples
+ */
 for (i in [0..3]) {
     IO.Out.printLn(i)
 }

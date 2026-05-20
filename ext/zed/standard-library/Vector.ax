@@ -1,0 +1,106 @@
+/**
+ * Vector extension methods for numeric vector operations and conversions.
+ *
+ * @see Matrix numeric matrix helpers
+ */
+module Vector
+
+namespace Vector {
+    @property
+    @lower
+    fn length(self: Vector): Int {
+        ret bytecode("VEC_LEN", self)
+    }
+
+    fn push(self: Vector, value: Number): Vector {
+        let out = self
+        bytecodeVoid("VEC_PUSH", out, value)
+        ret out
+    }
+
+    @lower
+    fn get(self: Vector, index: Int): Float {
+        ret bytecode("VEC_GET", self, index)
+    }
+
+    fn set(self: Vector, index: Int, value: Number): Vector {
+        let out = self
+        bytecodeVoid("VEC_SET", out, index, value)
+        ret out
+    }
+
+    @lower
+    fn add(self: Vector, other: Vector): Vector {
+        ret bytecode("VEC_ADD", self, other)
+    }
+
+    @lower
+    fn subtract(self: Vector, other: Vector): Vector {
+        ret bytecode("VEC_SUB", self, other)
+    }
+
+    @lower
+    fn scale(self: Vector, factor: Number): Vector {
+        ret bytecode("VEC_SCALE", self, factor)
+    }
+
+    @lower
+    fn dot(self: Vector, other: Vector): Float {
+        ret bytecode("VEC_DOT", self, other)
+    }
+
+    @lower
+    fn cross(self: Vector, other: Vector): Vector {
+        ret bytecode("VEC_CROSS", self, other)
+    }
+
+    @lower
+    fn magnitude(self: Vector): Float {
+        ret bytecode("VEC_MAG", self)
+    }
+
+    @lower
+    fn normalize(self: Vector): Vector {
+        ret bytecode("VEC_NORM", self)
+    }
+
+    @lower
+    fn distance(self: Vector, other: Vector): Float {
+        ret bytecode("VEC_DISTANCE", self, other)
+    }
+
+    fn lerp(self: Vector, other: Vector, amount: Number): Vector {
+        let out: Any = amount
+        bytecodeVoid("VEC_LERP", out, self, other)
+        ret out
+    }
+
+    @lower
+    fn angle(self: Vector, other: Vector): Float {
+        ret bytecode("VEC_ANGLE", self, other)
+    }
+
+    @lower
+    fn project(self: Vector, other: Vector): Vector {
+        ret bytecode("VEC_PROJECT", self, other)
+    }
+
+    @lower
+    fn reflect(self: Vector, normal: Vector): Vector {
+        ret bytecode("VEC_REFLECT", self, normal)
+    }
+
+    fn toList(self: Vector): List<Any> {
+        ret [self.get(i) for i in [0..self.length]]
+    }
+
+    fn toSet(self: Vector): Set<Any> {
+        ret self.toList().toSet()
+    }
+
+    fn toMatrix(self: Vector, rows: Int, cols: Int): Matrix {
+        ret self.toList().toMatrix(rows, cols)
+    }
+}
+
+export Vector

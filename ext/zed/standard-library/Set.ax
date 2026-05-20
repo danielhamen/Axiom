@@ -1,0 +1,47 @@
+/**
+ * Set extension methods for unique-value collection operations.
+ *
+ * @see List list conversion helpers
+ */
+module Set
+
+namespace Set {
+    fn add(self: Set<Any>, value: Any): Set<Any> {
+        let out = self
+        bytecodeVoid("SET_ADD", out, value)
+        ret out
+    }
+
+    @lower
+    fn has(self: Set<Any>, value: Any): Bool {
+        ret bytecode("SET_HAS", self, value)
+    }
+
+    fn delete(self: Set<Any>, value: Any): Set<Any> {
+        let out = self
+        bytecodeVoid("SET_DELETE", out, value)
+        ret out
+    }
+
+    @lower
+    fn union(self: Set<Any>, other: Set<Any>): Set<Any> {
+        ret bytecode("SET_UNION", self, other)
+    }
+
+    @lower
+    fn intersect(self: Set<Any>, other: Set<Any>): Set<Any> {
+        ret bytecode("SET_INTERSECT", self, other)
+    }
+
+    @lower
+    fn difference(self: Set<Any>, other: Set<Any>): Set<Any> {
+        ret bytecode("SET_DIFFERENCE", self, other)
+    }
+
+    @lower
+    fn symmetricDifference(self: Set<Any>, other: Set<Any>): Set<Any> {
+        ret bytecode("SET_SYMMETRIC_DIFF", self, other)
+    }
+}
+
+export Set

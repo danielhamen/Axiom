@@ -1,20 +1,65 @@
+/**
+* Main sample program for random and IO standard-library surfaces.
+*
+* @see Random random helper functions
+* @see IO output facade
+*/
 use <Random>
+use <Parity>
 use <IO>
+
+struct SigmaNotation {
+    bounds: [Number, Number]
+
+    @constructor
+    fn init(bounds: [Number, Number]) {
+        self.bounds = bounds
+    }
+
+    @method
+    fn eval() -> Number {
+        let sum: Number = 0
+        for (i in [self.bounds[0]...self.bounds[1]]) {
+            sum += i * 3
+        }
+
+        ret sum
+    }
+}
+
+
+fn f(x: Int) {
+    ret pow(x, 2)
+}
+
+imm s = SigmaNotation([0, 100])
+s.eval();
+IO.Out.printLn(s)
 
 fn summation(x: Number, y: Number) {
     ret x + y
 }
 
 let x: Matrix = mat [
-    [0, 0, 0, 0],
-    [0, 0, 0, 0],
-    [0, 0, 0, 0],
-    [0, 0, 0, 0]
+[0, 0, 0, 0],
+[0, 0, 0, 0],
+[0, 0, 0, 0],
+[0, 0, 0, 0]
 ]
+
 
 for (i in [0..x.length]) {
     x.set(i, Random.random()*100)
 }
 
 
-IO.Out.printLn([0..33])
+IO.Out.printLn(typeof([0..33]))
+
+@defer
+fn exit() {
+    IO.Out.printLn("Program Exitted")
+}
+
+imm pr = IO.Out.printLn
+imm y = "hello"
+pr(x.rref())

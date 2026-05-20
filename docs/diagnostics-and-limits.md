@@ -122,13 +122,13 @@ Both overloads have one positional argument, so source code should avoid this pa
 
 ## Struct Constructor Limits
 
-Struct construction uses positional field order.
+Struct construction uses field order under the hood.
 
 ```axiom
 let user = User(1, "Daniel")
 ```
 
-Keyword constructors are not part of the current high-level syntax. Use static factory methods when named construction improves clarity.
+Named field construction is supported for plain structs, but constructor behavior is still limited compared with a full object model.
 
 ```axiom
 struct User {

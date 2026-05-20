@@ -27,17 +27,17 @@ ret expression
 
 The compiler stores function overloads by source name. Calls are matched against positional and keyword arguments. When no overload matches, the semantic analyzer reports a call mismatch before bytecode emission.
 
-## Bare Escaping Calls
+## Escaping Calls
 
-Functions marked `@escaping` and callable without required arguments may be called by referencing the function name:
+Functions marked `@escaping` may be called without parentheses:
 
 ```axiom
 @escaping
-fn tick() {
-    ret bytecode("NOP")
+fn tick(label: String = "tick") {
+    IO.Out.printLn(label)
 }
 
-tick
+tick "now"
 tick()
 ```
 
@@ -46,4 +46,3 @@ Non-escaping functions must be called with parentheses.
 ## Lowering
 
 Functions lower to Axiom-IC `.fn` definitions. Parameters are loaded with `ARG_GET`, `ARG_GET_DEFAULT`, `KWARG_GET`, or `KWARG_GET_DEFAULT`, then marked immutable with `IMM`.
-

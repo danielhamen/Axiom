@@ -1,3 +1,8 @@
+/**
+ * Example module exporting functions, values, and standard-library-backed surfaces.
+ *
+ * @see exported_surface_import import example
+ */
 module ExportedSurface
 
 typealias Label = String

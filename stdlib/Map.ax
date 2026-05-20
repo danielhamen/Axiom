@@ -1,10 +1,18 @@
+/**
+ * Map extension methods for keyed collection operations and conversions.
+ *
+ * @see List entry conversion helpers
+ * @see Set key and value set helpers
+ */
 module Map
 
 namespace Map {
+    @lower
     fn has(self: Map<String, Any>, key: String): Bool {
         ret bytecode("MAP_HAS", self, key)
     }
 
+    @lower
     fn get(self: Map<String, Any>, key: String): Any {
         ret bytecode("MAP_GET", self, key)
     }
@@ -21,18 +29,22 @@ namespace Map {
         ret out
     }
 
+    @lower
     fn keys(self: Map<String, Any>): List<String> {
         ret bytecode("MAP_KEYS", self)
     }
 
+    @lower
     fn values(self: Map<String, Any>): List<Any> {
         ret bytecode("MAP_VALUES", self)
     }
 
+    @lower
     fn entries(self: Map<String, Any>): List<Any> {
         ret bytecode("MAP_ENTRIES", self)
     }
 
+    @lower
     fn merge(self: Map<String, Any>, other: Map<String, Any>): Map<String, Any> {
         ret bytecode("MAP_MERGE", self, other)
     }

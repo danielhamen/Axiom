@@ -1,3 +1,8 @@
+/**
+ * Example struct with static namespace-style methods.
+ *
+ * @see struct method dispatch
+ */
 struct Point {
     x: Int
     y: Int
