@@ -8,53 +8,57 @@ module String
 namespace String {
     @property
     @lower
-    fn length(self: String): Int {
-        ret bytecode("STR_LEN", self)
-    }
+    fn length(self: String): Int ...
 
     @lower
-    fn toUpperCase(self: String): String {
-        ret bytecode("STR_UPPER", self)
-    }
+    fn toUpperCase(self: String): String ...
 
     @lower
-    fn toLowerCase(self: String): String {
-        ret bytecode("STR_LOWER", self)
-    }
+    fn toLowerCase(self: String): String ...
 
     @lower
-    fn trim(self: String): String {
-        ret bytecode("STR_TRIM", self)
-    }
+    fn trim(self: String): String ...
 
     @lower
-    fn find(self: String, needle: String): Int {
-        ret bytecode("STR_FIND", self, needle)
-    }
+    fn find(self: String, needle: String): Int ...
 
     @lower
-    fn substring(self: String, start: Int): String {
-        ret bytecode("STR_SUBSTR", self, start)
-    }
+    fn substring(self: String, start: Int): String ...
 
     @lower
-    fn split(self: String, separator: String): List<String> {
-        ret bytecode("STR_SPLIT", self, separator)
-    }
+    fn split(self: String, separator: String): List<String> ...
 
     @lower
-    fn concat(self: String, other: String): String {
-        ret bytecode("STR_CONCAT", self, other)
-    }
+    fn concat(self: String, other: String): String ...
 
     @lower
-    fn equals(self: String, other: String): Bool {
-        ret bytecode("STR_EQ", self, other)
-    }
+    fn equals(self: String, other: String): Bool ...
 
     @lower
-    fn toString(self: String): String {
-        ret self
+    fn toString(self: String): String ...
+
+    fn toInt(self: String): Int {
+        ret bytecode("CAST_INT", self)
+    }
+
+    fn toFloat(self: String): Float {
+        ret bytecode("CAST_FLOAT", self)
+    }
+
+    fn toBool(self: String): Bool {
+        ret bytecode("CAST_BOOL", self)
+    }
+
+    fn toList(self: String): List<String> {
+        ret self.split("")
+    }
+
+    fn toSet(self: String): Set<Any> {
+        ret self.toList().toSet()
+    }
+
+    fn toMap(self: String): Map<String, Any> {
+        ret map {"value": self}
     }
 }
 

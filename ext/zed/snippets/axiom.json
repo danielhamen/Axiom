@@ -199,6 +199,21 @@
     "body": "@lower\n$0",
     "description": "Lower a stdlib wrapper to direct bytecode at call sites"
   },
+  "lowered function": {
+    "prefix": "lowerfn",
+    "body": "@lower\nfn ${1:name}(${2:arg}: ${3:Type}) -> ${4:ReturnType} ...$0",
+    "description": "Declare a function lowered directly to bytecode"
+  },
+  "operator decorator": {
+    "prefix": "@operator",
+    "body": "@operator\n$0",
+    "description": "Overload an operator on a struct"
+  },
+  "operator equality": {
+    "prefix": "opeq",
+    "body": "@operator\nfn ==(${1:lhs}: ${2:Type}, ${3:rhs}: ${2:Type}): Bool {\n    ${0:ret true}\n}",
+    "description": "Overload equality for a struct"
+  },
   "doc arg": {
     "prefix": "docarg",
     "body": "@arg ${1:name} ${2:Type} ${3:description}$0",
@@ -264,6 +279,31 @@
     "body": "let ${1:ch}: Char = '${2:A}'$0",
     "description": "Declare a Char value"
   },
+  "list destructuring": {
+    "prefix": "destructure",
+    "body": "let [${1:first}, ${2:second}, ...${3:rest}] = ${4:values}$0",
+    "description": "Destructure a list with a rest binding"
+  },
+  "map destructuring": {
+    "prefix": "destructuremap",
+    "body": "let {${1:key}, ${2:source}: ${3:alias}} = ${4:value}$0",
+    "description": "Destructure map or struct fields"
+  },
+  "default destructuring": {
+    "prefix": "defaultdestructure",
+    "body": "let [${1:value} = ${2:defaultValue}] = ${3:values}$0",
+    "description": "Destructure with a default value"
+  },
+  "list spread": {
+    "prefix": "spreadlist",
+    "body": "[${1:item}, ...${2:items}, ${3:last}]$0",
+    "description": "Create a list with spread elements"
+  },
+  "map spread": {
+    "prefix": "spreadmap",
+    "body": "map {...${1:base}, \"${2:key}\": ${3:value}}$0",
+    "description": "Create a map by merging another map"
+  },
   "typealias": {
     "prefix": "typealias",
     "body": "typealias ${1:Name} = ${2:Type}$0",
@@ -324,6 +364,31 @@
     "body": "if (${1:condition}) {\n    ${0}\n}",
     "description": "If statement"
   },
+  "ternary": {
+    "prefix": "ternary",
+    "body": "${1:condition} ? ${2:whenTrue} : ${3:whenFalse}$0",
+    "description": "Conditional expression"
+  },
+  "null coalescing": {
+    "prefix": "coalesce",
+    "body": "${1:value} ?? ${2:fallback}$0",
+    "description": "Null coalescing expression"
+  },
+  "pipeline": {
+    "prefix": "pipe",
+    "body": "${1:value} |> ${2:function}$0",
+    "description": "Pipeline expression"
+  },
+  "type check": {
+    "prefix": "typecheck",
+    "body": "${1:value} is ${2:Type}$0",
+    "description": "Runtime type check expression"
+  },
+  "cast": {
+    "prefix": "cast",
+    "body": "${1:value} as ${2:Type}$0",
+    "description": "Runtime cast expression"
+  },
   "if else": {
     "prefix": "ife",
     "body": "if (${1:condition}) {\n    ${2}\n} else {\n    ${0}\n}",
@@ -338,6 +403,11 @@
     "prefix": "for",
     "body": "for (${1:item} in ${2:items}) {\n    ${0}\n}",
     "description": "For-in loop"
+  },
+  "for colon": {
+    "prefix": "for:",
+    "body": "for (${1:item}: ${2:items}) {\n    ${0}\n}",
+    "description": "For-in loop using ':' alias"
   },
   "guard": {
     "prefix": "guard",

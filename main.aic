@@ -1,0 +1,110 @@
+.import <arithmetic>
+.import <comparison>
+.import <control_flow>
+.import <exception>
+.import <function>
+.import <io>
+.import <json>
+.import <list>
+.import <logic>
+.import <map>
+.import <math>
+.import <matrix>
+.import <memory>
+.import <os>
+.import <path>
+.import <random>
+.import <set>
+.import <stack>
+.import <string>
+.import <type>
+.import <vector>
+
+.main
+  STORE $0, #null
+  TYPE_HINT $0, #~"Any"
+  IMM $0
+  STORE $1, #null
+  TYPE_HINT $1, #~"Any"
+  IMM $1
+  STORE $2, #null
+  TYPE_HINT $2, #~"Any"
+  IMM $2
+  ARG #5
+  ARG #4
+  NEG $3, #3
+  ARG $3
+  CALL quadroot
+  POP $4
+  PRINTLN $4
+  STORE $5, #~"Hey"
+  TYPE_HINT $5, #~"String"
+  IMM $5
+  STR_UPPER $6, $5
+  PRINTLN $6
+  OS_LISTDIR $7, #~"."
+  PRINTLN $7
+  PRINTLN #~"THIS WILL BE THE FINAL TEST:\n\n"
+  HALT
+
+.meta function quadroot doc ~"Determines the root of a quadratic function"
+.fn quadroot
+  ARG_REQUIRE #0, #~"Any"
+  ARG_GET $0, #0
+  TYPE_HINT $0, #~"Any"
+  IMM $0
+  ARG_REQUIRE #1, #~"Any"
+  ARG_GET $1, #1
+  TYPE_HINT $1, #~"Any"
+  IMM $1
+  ARG_REQUIRE #2, #~"Any"
+  ARG_GET $2, #2
+  TYPE_HINT $2, #~"Any"
+  IMM $2
+  STORE $3, #null
+  TYPE_HINT $3, #~"Any"
+  IMM $3
+  LIST_NEW $4, #0
+  ARG $0
+  NEG $5, $1
+  ARG $5
+  ARG $2
+  CALL lambdaInline0
+  POP $6
+  LIST_PUSH $4, $6
+  ARG $0
+  ARG $1
+  ARG $2
+  CALL lambdaInline0
+  POP $7
+  LIST_PUSH $4, $7
+  RET $4
+  RET
+
+.fn lambdaInline0
+  ARG_GET $0, #0
+  TYPE_HINT $0, #~"Any"
+  IMM $0
+  ARG_GET $1, #1
+  TYPE_HINT $1, #~"Any"
+  IMM $1
+  ARG_GET $2, #2
+  TYPE_HINT $2, #~"Any"
+  IMM $2
+  POW $4, $1, #2
+  MUL $5, #4, $0
+  MUL $6, $5, $2
+  SUB $7, $4, $6
+  SQRT $8, $7
+  STORE $3, $8
+  IMM $3
+  NEG $10, $1
+  ADD $11, $10, $3
+  STORE $9, $11
+  IMM $9
+  MUL $13, #2, $0
+  STORE $12, $13
+  IMM $12
+  DIV $14, $9, $12
+  RET $14
+  RET

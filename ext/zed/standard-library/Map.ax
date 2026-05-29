@@ -8,14 +8,10 @@ module Map
 
 namespace Map {
     @lower
-    fn has(self: Map<String, Any>, key: String): Bool {
-        ret bytecode("MAP_HAS", self, key)
-    }
+    fn has(self: Map<String, Any>, key: String): Bool ...
 
     @lower
-    fn get(self: Map<String, Any>, key: String): Any {
-        ret bytecode("MAP_GET", self, key)
-    }
+    fn get(self: Map<String, Any>, key: String): Any ...
 
     fn set(self: Map<String, Any>, key: String, value: Any): Map<String, Any> {
         let out = self
@@ -30,28 +26,27 @@ namespace Map {
     }
 
     @lower
-    fn keys(self: Map<String, Any>): List<String> {
-        ret bytecode("MAP_KEYS", self)
-    }
+    fn keys(self: Map<String, Any>): List<String> ...
 
     @lower
-    fn values(self: Map<String, Any>): List<Any> {
-        ret bytecode("MAP_VALUES", self)
-    }
+    fn values(self: Map<String, Any>): List<Any> ...
 
     @lower
-    fn entries(self: Map<String, Any>): List<Any> {
-        ret bytecode("MAP_ENTRIES", self)
-    }
+    fn entries(self: Map<String, Any>): List<Any> ...
 
     @lower
-    fn merge(self: Map<String, Any>, other: Map<String, Any>): Map<String, Any> {
-        ret bytecode("MAP_MERGE", self, other)
-    }
+    fn merge(self: Map<String, Any>, other: Map<String, Any>): Map<String, Any> ...
 
     fn toList(self: Map<String, Any>): List<Any> {
         ret self.entries()
     }
+
+    fn toString(self: Map<String, Any>): String {
+        ret bytecode("CAST_STRING", self)
+    }
+
+    @lower
+    fn toMap(self: Map<String, Any>): Map<String, Any> ...
 
     fn keysSet(self: Map<String, Any>): Set<Any> {
         ret self.keys().toSet()

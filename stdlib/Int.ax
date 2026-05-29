@@ -7,23 +7,27 @@ module Int
 
 namespace Int {
     @lower
-    fn abs(self: Int): Int {
-        ret bytecode("ABS", self)
-    }
+    fn abs(self: Int): Int ...
 
     @lower
-    fn toFloat(self: Int): Float {
-        ret bytecode("CAST_FLOAT", self)
-    }
+    fn toFloat(self: Int): Float ...
 
     @lower
-    fn toBool(self: Int): Bool {
-        ret bytecode("CAST_BOOL", self)
-    }
+    fn toBool(self: Int): Bool ...
 
     @lower
-    fn toString(self: Int): String {
-        ret bytecode("CAST_STRING", self)
+    fn toString(self: Int): String ...
+
+    fn toList(self: Int): List<Any> {
+        ret [self]
+    }
+
+    fn toSet(self: Int): Set<Any> {
+        ret set {self}
+    }
+
+    fn toMap(self: Int): Map<String, Any> {
+        ret map {"value": self}
     }
 }
 

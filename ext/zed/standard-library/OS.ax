@@ -1,0 +1,43 @@
+/**
+ * Operating-system helpers for platform, environment, process, and path checks.
+ *
+ * @see Path path manipulation helpers
+ */
+module OS
+
+namespace OS {
+    @lower
+    fn platform(): String ...
+
+    @lower
+    fn arch(): String ...
+
+    @lower
+    fn getenv(name: String): String ...
+
+    @lower
+    fn cwd(): String ...
+
+    @lower
+    fn system(command: String): Int ...
+
+    @lower
+    fn exists(path: String): Bool ...
+
+    @lower
+    fn isFile(path: String): Bool ...
+
+    @lower
+    fn isDir(path: String): Bool ...
+
+    @lower
+    fn mkdir(path: String): Bool ...
+
+    @lower
+    fn listdir(path: String): List<String> ...
+
+    @lower
+    fn remove(path: String): Void ...
+}
+
+export OS

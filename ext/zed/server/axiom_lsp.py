@@ -20,14 +20,15 @@ from urllib.parse import unquote, urlparse
 IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 WORD_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 DOC_RE = re.compile(r"/\*\*(.*?)\*/", re.DOTALL)
+DECL_NAME_PATTERN = r"(?:[A-Za-z_][A-Za-z0-9_]*|==|!=|<=|>=|<|>|\+|-|\*|/|%|:)"
 DECL_RE = re.compile(
     r"(?m)^(?P<indent>\s*)(?:(?P<export>export)\s+)?"
     r"(?P<kind>module|namespace|struct|exception|interface|typealias|fn)\s+"
-    r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
+    rf"(?P<name>{DECL_NAME_PATTERN})"
 )
 FUNCTION_RE = re.compile(
-    r"(?m)^(?P<indent>\s*)fn\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
-    r"\s*(?P<params>\([^)]*\))\s*(?P<return>(?:->|:)\s*[A-Za-z_][A-Za-z0-9_<>., ]*)?"
+    rf"(?m)^(?P<indent>\s*)fn\s+(?P<name>{DECL_NAME_PATTERN})"
+    r"\s*(?P<params>\([^)]*\))\s*(?P<return>(?:->|:)\s*[A-Za-z_][A-Za-z0-9_<>, |?]*)?"
 )
 MODULE_RE = re.compile(r"(?m)^\s*module\s+([A-Za-z_][A-Za-z0-9_]*)")
 USE_RE = re.compile(r"use\s*<\s*([A-Za-z_][A-Za-z0-9_./\\-]*)\s*>")
@@ -38,12 +39,13 @@ VARIABLE_DECL_RE = re.compile(
     r"\s*(?:=\s*(?P<value>[^\n]+))?"
 )
 STRUCT_BLOCK_RE = re.compile(
-    r"(?ms)^\s*struct\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)[^{]*\{(?P<body>.*?)^\s*\}"
+    r"(?ms)^\s*struct\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)(?P<header>[^{]*)\{(?P<body>.*?)^\s*\}"
 )
 STRUCT_FIELD_RE = re.compile(
     r"(?m)^\s*(?:(?:public|private|protected)\s+)?(?:imm\s+)?"
     r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?P<type>[^=\n,{}]+)"
 )
+STRUCT_PARENT_RE = re.compile(r"\bextends\s+([A-Za-z_][A-Za-z0-9_]*)")
 
 
 KEYWORDS = [
@@ -64,6 +66,11 @@ KEYWORDS = [
     "extends",
     "for",
     "in",
+    "and",
+    "or",
+    "not",
+    "is",
+    "as",
     "if",
     "elif",
     "else",
@@ -90,25 +97,31 @@ BUILTIN_TYPES = [
     "Any",
     "Bool",
     "Char",
+    "CSV",
     "Error",
     "Float",
     "Int",
     "Integer",
+    "JSON",
     "List",
     "Map",
     "Matrix",
     "Number",
     "Null",
+    "Object",
     "Set",
     "String",
     "Vector",
     "Void",
+    "XML",
+    "YAML",
 ]
 
 STANDARD_MODULES = [
     "Bool",
     "Char",
     "Common",
+    "CSV",
     "Error",
     "Float",
     "IO",
@@ -118,11 +131,17 @@ STANDARD_MODULES = [
     "Map",
     "Math",
     "Matrix",
+    "OS",
+    "Path",
     "Random",
     "Set",
     "String",
+    "Time",
     "Vector",
+    "XML",
+    "YAML",
     "Parity",
+    "Types",
 ]
 
 DEFAULT_AUTO_MODULES = {
@@ -130,6 +149,7 @@ DEFAULT_AUTO_MODULES = {
     "Error",
     "Float",
     "Int",
+    "CSV",
     "JSON",
     "List",
     "Map",
@@ -137,13 +157,18 @@ DEFAULT_AUTO_MODULES = {
     "Set",
     "String",
     "Vector",
+    "XML",
+    "YAML",
     "Parity",
+    "Types",
+    "Common",
 }
 
 STANDARD_MODULE_DOCS = {
     "Bool": "Boolean helpers and conversions.",
     "Char": "Character helpers and conversions.",
     "Common": "Shared standard-library helpers.",
+    "CSV": "CSV document literals and row/cell editing helpers.",
     "Error": "Error and exception helpers.",
     "Float": "Floating-point numeric helpers.",
     "IO": "Input, output, file, and JSON facade.",
@@ -153,11 +178,17 @@ STANDARD_MODULE_DOCS = {
     "Map": "Key-value map collection helpers.",
     "Math": "Numeric math wrappers backed by Axiom-IC bytecode operations.",
     "Matrix": "Matrix collection and numeric helpers.",
+    "OS": "Operating-system helpers for platform, environment, process, and path checks.",
+    "Path": "Path composition and inspection helpers.",
     "Random": "Random number helpers.",
     "Set": "Set collection helpers.",
     "String": "String manipulation helpers.",
+    "Time": "Wall-clock time and sleep helpers.",
     "Vector": "Vector collection and numeric helpers.",
+    "XML": "XML document literals, DOM-style queries, and immutable editing helpers.",
+    "YAML": "YAML document literals and key-value editing helpers.",
     "Parity": "Include stupid `isEven` and `isOdd` functions",
+    "Types": "Type helper functions",
 }
 
 TYPE_ALIASES = {
@@ -165,24 +196,32 @@ TYPE_ALIASES = {
     "Boolean": "Bool",
     "Character": "Char",
     "Dict": "Map",
+    "HTML": "XML",
     "Integer": "Int",
     "Mat": "Matrix",
     "Str": "String",
     "Vec": "Vector",
+    "YML": "YAML",
 }
 
 MEMBER_TYPE_CONTAINERS = {
     "Bool": ["Bool"],
     "Char": ["Char"],
+    "CSV": ["CSV"],
     "Float": ["Float"],
     "Int": ["Int"],
+    "JSON": ["JSON"],
+    "Any": ["Types"],
     "List": ["List"],
     "Map": ["Map"],
     "Matrix": ["Matrix"],
     "Number": ["Int", "Float"],
+    "Object": ["Types"],
     "Set": ["Set"],
     "String": ["String"],
     "Vector": ["Vector"],
+    "XML": ["XML"],
+    "YAML": ["YAML"],
 }
 
 BYTECODE_HELPERS = {
@@ -314,6 +353,7 @@ DECORATOR_SNIPPETS = [
     ),
     ("@constructor", "@constructor\n${0}", "Mark a struct method as its constructor."),
     ("@property", "@property\n${0}", "Expose a method as a property."),
+    ("@operator", "@operator\n${0}", "Overload an operator on a struct."),
     ("@defer", "@defer\n${0}", "Register a top-level function to run at program exit."),
     ("@entry", "@entry\n${0}", "Mark the top-level application entry function."),
     (
@@ -364,6 +404,17 @@ SNIPPETS = [
         "Lower a stdlib wrapper to direct bytecode at call sites",
     ),
     (
+        "lowerfn",
+        "@lower\nfn ${1:name}(${2:arg}: ${3:Type}) -> ${4:ReturnType} ...${0}",
+        "Declare a function lowered directly to bytecode",
+    ),
+    ("@operator", "@operator\n${0}", "Overload an operator on a struct"),
+    (
+        "opeq",
+        "@operator\nfn ==(${1:lhs}: ${2:Type}, ${3:rhs}: ${2:Type}): Bool {\n    ${0:ret true}\n}",
+        "Overload equality for a struct",
+    ),
+    (
         "entryfn",
         "@entry\nfn ${1:start}() -> Void {\n    ${0}\n}",
         "Declare an entry function",
@@ -374,6 +425,51 @@ SNIPPETS = [
         "Declare a defer hook",
     ),
     ("char", "let ${1:ch}: Char = '${2:A}'${0}", "Declare a Char value"),
+    (
+        "destructure",
+        "let [${1:first}, ${2:second}, ...${3:rest}] = ${4:values}${0}",
+        "Destructure a list with a rest binding",
+    ),
+    (
+        "destructuremap",
+        "let {${1:key}, ${2:source}: ${3:alias}} = ${4:value}${0}",
+        "Destructure map or struct fields",
+    ),
+    (
+        "defaultdestructure",
+        "let [${1:value} = ${2:defaultValue}] = ${3:values}${0}",
+        "Destructure with a default value",
+    ),
+    (
+        "spreadlist",
+        "[${1:item}, ...${2:items}, ${3:last}]${0}",
+        "Create a list with spread elements",
+    ),
+    (
+        "spreadmap",
+        'map {...${1:base}, "${2:key}": ${3:value}}${0}',
+        "Create a map by merging another map",
+    ),
+    (
+        "xml",
+        "imm ${1:doc}: XML = xml <${2:root}>${3:{value}}</${2:root}>${0}",
+        "Create an XML document literal with interpolation",
+    ),
+    (
+        "json",
+        'imm ${1:doc}: JSON = json {"${2:key}": ${3:value}}${0}',
+        "Create a JSON document literal",
+    ),
+    (
+        "yaml",
+        'imm ${1:doc}: YAML = yaml "${2:key}: {${3:value}}"${0}',
+        "Create a YAML document literal with interpolation",
+    ),
+    (
+        "csv",
+        'imm ${1:doc}: CSV = csv "${2:name},${3:value}\\n{${4:name}},${5:value}"${0}',
+        "Create a CSV document literal with interpolation",
+    ),
     (
         "@param",
         "@param ${1:name} ${2:Type} ${3:description}${0}",
@@ -453,11 +549,41 @@ SNIPPETS = [
     ),
     ("if", "if (${1:condition}) {\n    ${0}\n}", "If statement"),
     (
+        "ternary",
+        "${1:condition} ? ${2:whenTrue} : ${3:whenFalse}${0}",
+        "Conditional expression",
+    ),
+    (
+        "coalesce",
+        "${1:value} ?? ${2:fallback}${0}",
+        "Null coalescing expression",
+    ),
+    (
+        "pipe",
+        "${1:value} |> ${2:function}${0}",
+        "Pipeline expression",
+    ),
+    (
+        "typecheck",
+        "${1:value} is ${2:Type}${0}",
+        "Runtime type check expression",
+    ),
+    (
+        "cast",
+        "${1:value} as ${2:Type}${0}",
+        "Runtime cast expression",
+    ),
+    (
         "ife",
         "if (${1:condition}) {\n    ${2}\n} else {\n    ${0}\n}",
         "If/else statement",
     ),
     ("for", "for (${1:item} in ${2:items}) {\n    ${0}\n}", "For-in loop"),
+    (
+        "for:",
+        "for (${1:item}: ${2:items}) {\n    ${0}\n}",
+        "For-in loop using ':' alias",
+    ),
     (
         "try",
         "try {\n    ${1}\n} catch (${2:err}) {\n    ${3}\n} finally {\n    ${0}\n}",
@@ -695,6 +821,8 @@ class AxiomServer:
         self.file_symbols: dict[str, list[Symbol]] = {}
         self.module_members: dict[str, list[Symbol]] = {}
         self.struct_fields: dict[str, list[Symbol]] = {}
+        self.struct_members: dict[str, list[Symbol]] = {}
+        self.struct_parents: dict[str, str] = {}
 
     def initialize(self, params: dict) -> dict:
         opts = params.get("initializationOptions") or {}
@@ -842,6 +970,8 @@ class AxiomServer:
         self.file_symbols = {}
         self.module_members = {}
         self.struct_fields = {}
+        self.struct_members = {}
+        self.struct_parents = {}
         self.seed_builtins()
         for path in self.all_source_paths():
             try:
@@ -869,6 +999,22 @@ class AxiomServer:
             ),
             "Null": ("typealias Null = null", "Null literal type."),
             "Integer": ("typealias Integer = Int", "Integer numeric value."),
+            "XML": (
+                "typealias XML = <xml document>",
+                "Native XML document value created with `xml <tag>{value}</tag>`.",
+            ),
+            "JSON": (
+                "typealias JSON = <json document>",
+                'Native JSON document value created with `json {...}` or `json "..."`.',
+            ),
+            "YAML": (
+                "typealias YAML = <yaml document>",
+                'Native YAML document value created with `yaml "key: {value}"`.',
+            ),
+            "CSV": (
+                "typealias CSV = <csv document>",
+                'Native CSV document value created with `csv "a,b"`.',
+            ),
         }
         for name, (signature, doc) in docs.items():
             path = builtin_root / f"{name}.ax"
@@ -1060,6 +1206,9 @@ class AxiomServer:
     def index_struct_fields(self, uri: str, text: str) -> None:
         for struct_match in STRUCT_BLOCK_RE.finditer(text):
             struct_name = struct_match.group("name")
+            parent_match = STRUCT_PARENT_RE.search(struct_match.group("header") or "")
+            if parent_match:
+                self.struct_parents[struct_name] = parent_match.group(1)
             body = struct_match.group("body")
             body_start = struct_match.start("body")
             for field_match in STRUCT_FIELD_RE.finditer(body):
@@ -1080,6 +1229,33 @@ class AxiomServer:
                         doc=doc_before(text, body_start + field_match.start()),
                         container=struct_name,
                         return_type=field_type,
+                    )
+                )
+            for method_match in FUNCTION_RE.finditer(body):
+                method_name = method_match.group("name")
+                absolute_start = body_start + method_match.start("name")
+                line, character = offset_to_position(text, absolute_start)
+                return_type = (
+                    (method_match.group("return") or "")
+                    .replace("->", "")
+                    .replace(":", "")
+                    .strip()
+                )
+                self.struct_members.setdefault(struct_name, []).append(
+                    Symbol(
+                        name=method_name,
+                        kind="fn",
+                        uri=uri,
+                        line=line,
+                        character=character,
+                        end_character=character + len(method_name),
+                        signature=self.declaration_signature(
+                            text, body_start + method_match.start()
+                        ),
+                        doc=doc_before(text, body_start + method_match.start()),
+                        container=struct_name,
+                        params=self.parameter_names(method_match.group("params") or ""),
+                        return_type=return_type,
                     )
                 )
 
@@ -1244,9 +1420,12 @@ class AxiomServer:
                     )
             return {"isIncomplete": False, "items": items}
 
-        member_base = self.member_base_before(prefix_text)
-        if member_base:
-            items = self.member_completion_items(member_base, text, offset)
+        member_context = self.member_context_before(prefix_text, position)
+        if member_context:
+            member_base, member_partial, member_range = member_context
+            items = self.member_completion_items(
+                member_base, member_partial, text, offset, member_range
+            )
             return {"isIncomplete": False, "items": items}
 
         for label, body, description in SNIPPETS:
@@ -1423,34 +1602,138 @@ class AxiomServer:
             return lsp_range(position["line"], start, position["character"])
         return None
 
-    def member_base_before(self, prefix_text: str) -> str:
-        match = re.search(r"([A-Za-z_][A-Za-z0-9_]*)\.$", prefix_text)
+    def member_context_before(
+        self, prefix_text: str, position: dict
+    ) -> tuple[str, str, dict] | None:
+        match = re.search(
+            r"([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)?$",
+            prefix_text,
+        )
         if not match:
-            return ""
-        return match.group(1)
+            return None
+        base = match.group(1)
+        partial = match.group(2) or ""
+        start = max(0, position["character"] - len(partial))
+        return base, partial, lsp_range(position["line"], start, position["character"])
 
-    def member_completion_items(self, base: str, text: str, offset: int) -> list[dict]:
+    def member_completion_items(
+        self,
+        base: str,
+        partial: str,
+        text: str,
+        offset: int,
+        text_edit_range: dict | None = None,
+    ) -> list[dict]:
         symbols: list[Symbol] = []
-        symbols.extend(self.module_members.get(base, []))
+        symbols.extend(self.module_member_symbols(base))
 
         inferred_type = self.infer_variable_type(base, text, offset)
         for container in self.member_containers_for_type(inferred_type):
-            symbols.extend(self.module_members.get(container, []))
+            symbols.extend(self.type_member_symbols(container))
         if inferred_type:
             symbols.extend(self.struct_fields.get(inferred_type, []))
+            symbols.extend(self.struct_member_symbols(inferred_type))
+            if self.struct_extends(inferred_type, "Object"):
+                symbols.extend(self.type_member_symbols("Types"))
 
         items: list[dict] = []
         seen: set[tuple[str, str]] = set()
         for symbol in symbols:
+            if partial and not symbol.name.lower().startswith(partial.lower()):
+                continue
             key = (symbol.name, symbol.signature)
             if key in seen:
                 continue
             seen.add(key)
             kind = KIND_METHOD if symbol.kind == "fn" else KIND_PROPERTY
+            insert_text = self.member_insert_text(symbol)
+            insert_format = 2 if insert_text and "$" in insert_text else None
             items.append(
-                completion_item(symbol.name, kind, symbol.signature, symbol.doc)
+                completion_item(
+                    symbol.name,
+                    kind,
+                    symbol.signature,
+                    symbol.doc,
+                    insert_text,
+                    insert_format,
+                    text_edit_range,
+                    symbol.name,
+                )
             )
         return items
+
+    def module_member_symbols(self, container: str) -> list[Symbol]:
+        symbols = self.module_members.get(container, [])
+        if symbols:
+            return symbols
+
+        module_symbol = self.modules.get(container)
+        candidate_paths: list[Path] = []
+        if module_symbol:
+            module_path = uri_to_path(module_symbol.uri)
+            if module_path:
+                candidate_paths.append(module_path)
+        candidate_paths.extend(
+            [
+                self.stdlib_root / f"{container}.ax",
+                self.extension_root / "standard-library" / f"{container}.ax",
+            ]
+        )
+
+        for path in candidate_paths:
+            if not path.exists():
+                continue
+            try:
+                self.index_text(path_to_uri(path), path.read_text(encoding="utf-8"))
+            except OSError:
+                continue
+            symbols = self.module_members.get(container, [])
+            if symbols:
+                return symbols
+        return []
+
+    def type_member_symbols(self, container: str) -> list[Symbol]:
+        symbols = self.module_member_symbols(container)
+        return [
+            symbol
+            for symbol in symbols
+            if symbol.kind != "fn" or (symbol.params and symbol.params[0] == "self")
+        ]
+
+    def struct_member_symbols(self, struct_name: str) -> list[Symbol]:
+        symbols: list[Symbol] = []
+        seen: set[str] = set()
+        current = struct_name
+        while current and current not in seen:
+            seen.add(current)
+            symbols.extend(self.struct_members.get(current, []))
+            current = self.struct_parents.get(current, "")
+        return symbols
+
+    def struct_extends(self, struct_name: str, ancestor: str) -> bool:
+        seen: set[str] = set()
+        current = struct_name
+        while current and current not in seen:
+            if current == ancestor:
+                return True
+            seen.add(current)
+            current = self.struct_parents.get(current, "")
+        return False
+
+    def member_insert_text(self, symbol: Symbol) -> str | None:
+        if symbol.kind != "fn":
+            return symbol.name
+        params = (
+            symbol.params[1:]
+            if symbol.params and symbol.params[0] == "self"
+            else symbol.params
+        )
+        if not params:
+            return f"{symbol.name}()$0"
+        placeholders = [
+            f"${{{index}:{name}}}" for index, name in enumerate(params, start=1)
+        ]
+        return f"{symbol.name}({', '.join(placeholders)})$0"
 
     def member_containers_for_type(self, type_name: str) -> list[str]:
         if not type_name:
@@ -1502,6 +1785,14 @@ class AxiomServer:
             return ""
         expr = re.sub(r"\s*(?:;|//.*)$", "", expr).strip()
         lowered = expr.lower()
+        if re.match(r"xml\b", lowered):
+            return "XML"
+        if re.match(r"json\b", lowered):
+            return "JSON"
+        if re.match(r"yaml\b", lowered):
+            return "YAML"
+        if re.match(r"csv\b", lowered):
+            return "CSV"
         if re.match(r"mat\b|\bmatrix\s*\(", expr):
             return "Matrix"
         if re.match(r"vec\b|\bvector\s*\(", expr):
@@ -1516,9 +1807,12 @@ class AxiomServer:
             return "Char" if expr.startswith("'") else "String"
         if lowered.startswith("true") or lowered.startswith("false"):
             return "Bool"
-        if re.match(r"[+-]?\d+\.\d+(?:[eE][+-]?\d+)?\b", expr):
+        if re.match(r"[+-]?\d(?:_?\d)*\.\d(?:_?\d)*(?:[eE][+-]?\d(?:_?\d)*)?\b", expr):
             return "Float"
-        if re.match(r"[+-]?\d+\b", expr):
+        if re.match(
+            r"[+-]?(?:0[xX][0-9A-Fa-f](?:_?[0-9A-Fa-f])*|0[bB][01](?:_?[01])*|0[oO][0-7](?:_?[0-7])*|\d(?:_?\d)*)\b",
+            expr,
+        ):
             return "Int"
         constructor = re.match(r"([A-Z][A-Za-z0-9_]*)\s*(?:\{|\(|$)", expr)
         if constructor:

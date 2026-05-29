@@ -41,6 +41,10 @@ enum class AstKind {
     UnaryExpression,
     BinaryExpression,
     AssignmentExpression,
+    ConditionalExpression,
+    TypeCheckExpression,
+    CastExpression,
+    SpreadExpression,
     CallExpression,
     FunctionExpression,
     MemberExpression,
@@ -51,6 +55,8 @@ enum class AstKind {
     VectorExpression,
     MatrixExpression,
     RangeExpression,
+    DocumentExpression,
+    DestructuringDeclaration,
 };
 
 struct AstNode {
@@ -162,6 +168,40 @@ struct VariableDeclaration : Statement {
     VariableDeclaration() : Statement(AstKind::VariableDeclaration) {}
 };
 
+enum class BindingPatternKind {
+    Identifier,
+    List,
+    Map,
+};
+
+struct BindingPattern;
+
+struct BindingPatternEntry {
+    std::string key;
+    bool rest = false;
+    std::unique_ptr<BindingPattern> pattern;
+    std::unique_ptr<Expression> default_value;
+    SourceRange range{};
+};
+
+struct BindingPattern {
+    BindingPatternKind kind = BindingPatternKind::Identifier;
+    std::string name;
+    std::vector<BindingPatternEntry> entries;
+    SourceRange range{};
+};
+
+struct DestructuringDeclaration : Statement {
+    bool immutable = false;
+    BindingPattern pattern;
+    std::unique_ptr<Expression> initializer;
+    std::vector<Decorator> decorators;
+    Documentation documentation;
+    bool exported = false;
+
+    DestructuringDeclaration() : Statement(AstKind::DestructuringDeclaration) {}
+};
+
 struct Parameter {
     std::string name;
     std::optional<TypeRef> type;
@@ -184,6 +224,7 @@ struct FunctionDeclaration : Statement {
     std::vector<Decorator> decorators;
     Documentation documentation;
     bool exported = false;
+    bool lowered_body = false;
 
     FunctionDeclaration() : Statement(AstKind::FunctionDeclaration) {}
 };
@@ -361,6 +402,34 @@ struct AssignmentExpression : Expression {
     AssignmentExpression() : Expression(AstKind::AssignmentExpression) {}
 };
 
+struct ConditionalExpression : Expression {
+    std::unique_ptr<Expression> condition;
+    std::unique_ptr<Expression> then_branch;
+    std::unique_ptr<Expression> else_branch;
+
+    ConditionalExpression() : Expression(AstKind::ConditionalExpression) {}
+};
+
+struct TypeCheckExpression : Expression {
+    std::unique_ptr<Expression> value;
+    TypeRef target_type;
+
+    TypeCheckExpression() : Expression(AstKind::TypeCheckExpression) {}
+};
+
+struct CastExpression : Expression {
+    std::unique_ptr<Expression> value;
+    TypeRef target_type;
+
+    CastExpression() : Expression(AstKind::CastExpression) {}
+};
+
+struct SpreadExpression : Expression {
+    std::unique_ptr<Expression> value;
+
+    SpreadExpression() : Expression(AstKind::SpreadExpression) {}
+};
+
 struct CallArgument {
     std::string name;
     std::unique_ptr<Expression> value;
@@ -455,6 +524,20 @@ struct RangeExpression : Expression {
     bool inclusive = false;
 
     RangeExpression() : Expression(AstKind::RangeExpression) {}
+};
+
+struct DocumentTemplateSegment {
+    std::string text;
+    std::unique_ptr<Expression> expression;
+    SourceRange range{};
+};
+
+struct DocumentExpression : Expression {
+    std::string format;
+    std::vector<DocumentTemplateSegment> segments;
+    std::unique_ptr<Expression> value;
+
+    DocumentExpression() : Expression(AstKind::DocumentExpression) {}
 };
 
 struct ParseDiagnostic {

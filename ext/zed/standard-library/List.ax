@@ -9,14 +9,10 @@ module List
 namespace List {
     @property
     @lower
-    fn length(self: List<Any>): Int {
-        ret bytecode("LIST_LEN", self)
-    }
+    fn length(self: List<Any>): Int ...
 
     @lower
-    fn clone(self: List<Any>): List<Any> {
-        ret bytecode("LIST_CLONE", self)
-    }
+    fn clone(self: List<Any>): List<Any> ...
 
     fn push(self: List<Any>, value: Any): List<Any> {
         let out = self
@@ -66,9 +62,7 @@ namespace List {
     }
 
     @lower
-    fn get(self: List<Any>, index: Int): Any {
-        ret bytecode("LIST_GET", self, index)
-    }
+    fn get(self: List<Any>, index: Int): Any ...
 
     fn set(self: List<Any>, index: Int, value: Any): List<Any> {
         let out = self
@@ -77,18 +71,19 @@ namespace List {
     }
 
     @lower
-    fn slice(self: List<Any>, start: Int): List<Any> {
-        ret bytecode("LIST_SLICE", self, start)
-    }
+    fn slice(self: List<Any>, start: Int): List<Any> ...
 
     @lower
-    fn concat(self: List<Any>, other: List<Any>): List<Any> {
-        ret bytecode("LIST_CONCAT", self, other)
-    }
+    fn concat(self: List<Any>, other: List<Any>): List<Any> ...
 
     @lower
-    fn find(self: List<Any>, value: Any): Int {
-        ret bytecode("LIST_FIND", self, value)
+    fn find(self: List<Any>, value: Any): Int ...
+
+    @lower
+    fn toList(self: List<Any>): List<Any> ...
+
+    fn toString(self: List<Any>): String {
+        ret bytecode("CAST_STRING", self)
     }
 
     fn toSet(self: List<Any>): Set<Any> {
@@ -101,6 +96,10 @@ namespace List {
 
     fn toMatrix(self: List<Any>, rows: Int, cols: Int): Matrix {
         ret mat [[self.get((row * cols) + col) for col in [0..cols]] for row in [0..rows]]
+    }
+
+    fn toMap(self: List<Any>): Map<String, Any> {
+        ret map {"value": self}
     }
 }
 

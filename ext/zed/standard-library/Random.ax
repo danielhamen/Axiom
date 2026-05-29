@@ -6,19 +6,13 @@
 module Random
 
 @lower
-fn random(): Float {
-    ret bytecode("RAND_RANDOM")
-}
+fn random(): Float ...
 
 @lower
-fn randomInt(min: Int, max: Int): Int {
-    ret bytecode("RAND_INT", min, max)
-}
+fn randomInt(min: Int, max: Int): Int ...
 
 @lower
-fn randomRange(min: Float, max: Float): Float {
-    ret bytecode("RAND_RANGE", min, max)
-}
+fn randomRange(min: Float, max: Float): Float ...
 
 export random
 export randomInt

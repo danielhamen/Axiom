@@ -12,10 +12,10 @@ Language support for Axiom high-level `.ax` source files in Zed.
   - type aliases, namespaces, functions, keyword-only parameters, defaults, structs, interfaces, fields, and methods;
   - `let` and `imm` bindings;
   - `if`, `elif`, `else`, `while`, `do while`, loop `else`, `for in`, `guard`, `match`, `try`, `catch`, `finally`, `throw`, `break`, `continue`, `label`, and `goto`;
-  - lists, maps, sets, vectors, matrices, comprehensions, ranges, calls, escaping calls, inline functions, member access, indexing, assignments, and operators;
+  - lists, maps, sets, vectors, matrices, comprehensions, ranges, spreads, destructuring, calls, inline functions, member access, indexing, assignments, conditionals, null coalescing, type checks, casts, pipelines, and operators;
   - direct bytecode interop through normal call syntax such as `bytecode("COS", x)`.
 - Ships Zed queries for highlighting, indentation, outline, bracket matching, text objects, and `main` runnables.
-- Ships snippets/templates for line comments, block comments, doc comments, documented modules/functions/methods/structs/interfaces/namespaces, exceptions, control flow, literals, ranges, bytecode interop, and standard IO calls.
+- Ships snippets/templates for line comments, block comments, doc comments, documented modules/functions/methods/structs/interfaces/namespaces, exceptions, control flow, destructuring, spread literals, conditional expressions, pipelines, casts, type checks, ranges, bytecode interop, and standard IO calls.
 - Provides LSP features:
   - completion for keywords, snippets, built-in types, workspace symbols, modules, and standard-library members;
   - method completions after `value.` using lightweight local type inference;

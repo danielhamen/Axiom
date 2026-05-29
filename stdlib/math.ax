@@ -10,186 +10,118 @@ module Math
  */
 
 @lower
-fn acos(x: Number): Number {
-    ret bytecode("ACOS", x)
-}
+fn acos(x: Number): Number ...
 
 @lower
-fn acosh(x: Number): Number {
-    ret bytecode("ACOSH", x)
-}
+fn acosh(x: Number): Number ...
 
 @lower
-fn acot(x: Number): Number {
-    ret bytecode("ACOT", x)
-}
+fn acot(x: Number): Number ...
 
 @lower
-fn acoth(x: Number): Number {
-    ret bytecode("ACOTH", x)
-}
+fn acoth(x: Number): Number ...
 
 @lower
-fn acsc(x: Number): Number {
-    ret bytecode("ACSC", x)
-}
+fn acsc(x: Number): Number ...
 
 @lower
-fn acsch(x: Number): Number {
-    ret bytecode("ACSCH", x)
-}
+fn acsch(x: Number): Number ...
 
 @lower
-fn asec(x: Number): Number {
-    ret bytecode("ASEC", x)
-}
+fn asec(x: Number): Number ...
 
 @lower
-fn asech(x: Number): Number {
-    ret bytecode("ASECH", x)
-}
+fn asech(x: Number): Number ...
 
 @lower
-fn asin(x: Number): Number {
-    ret bytecode("ASIN", x)
-}
+fn asin(x: Number): Number ...
 
 @lower
-fn asinh(x: Number): Number {
-    ret bytecode("ASINH", x)
-}
+fn asinh(x: Number): Number ...
 
 @lower
-fn atan(x: Number): Number {
-    ret bytecode("ATAN", x)
-}
+fn atan(x: Number): Number ...
 
 @lower
-fn atan2(x: Number, y: Number): Number {
-    ret bytecode("ATAN2", x, y)
-}
+fn atan2(x: Number, y: Number): Number ...
 
 @lower
-fn atanh(x: Number): Number {
-    ret bytecode("ATANH", x)
-}
+fn atanh(x: Number): Number ...
 
 @lower
-fn cos(x: Number): Number {
-    ret bytecode("COS", x)
-}
+fn cos(x: Number): Number ...
 
 @lower
-fn cosh(x: Number): Number {
-    ret bytecode("COSH", x)
-}
+fn cosh(x: Number): Number ...
 
 @lower
-fn cot(x: Number): Number {
-    ret bytecode("COT", x)
-}
+fn cot(x: Number): Number ...
 
 @lower
-fn coth(x: Number): Number {
-    ret bytecode("COTH", x)
-}
+fn coth(x: Number): Number ...
 
 @lower
-fn csc(x: Number): Number {
-    ret bytecode("CSC", x)
-}
+fn csc(x: Number): Number ...
 
 @lower
-fn csch(x: Number): Number {
-    ret bytecode("CSCH", x)
-}
+fn csch(x: Number): Number ...
 
 @lower
-fn hypot(x: Number, y: Number): Number {
-    ret bytecode("HYPOT", x, y)
-}
+fn hypot(x: Number, y: Number): Number ...
 
 @lower
-fn sec(x: Number): Number {
-    ret bytecode("SEC", x)
-}
+fn sec(x: Number): Number ...
 
 @lower
-fn sech(x: Number): Number {
-    ret bytecode("SECH", x)
-}
+fn sech(x: Number): Number ...
 
 @lower
-fn sin(x: Number): Number {
-    ret bytecode("SIN", x)
-}
+fn sin(x: Number): Number ...
 
 @lower
-fn sinh(x: Number): Number {
-    ret bytecode("SINH", x)
-}
+fn sinh(x: Number): Number ...
 
 @lower
-fn tan(x: Number): Number {
-    ret bytecode("TAN", x)
-}
+fn tan(x: Number): Number ...
 
 @lower
-fn tanh(x: Number): Number {
-    ret bytecode("TANH", x)
-}
+fn tanh(x: Number): Number ...
 
 /**
  * LOGARITHMIC FUNCTIONS
  */
 
 @lower
-fn ln(x: Number): Number {
-    ret bytecode("LN", x)
-}
+fn ln(x: Number): Number ...
 
 @lower
-fn log(x: Number, base: Number): Number {
-    ret bytecode("LOG", x, base)
-}
+fn log(x: Number, base: Number): Number ...
 
 @lower
-fn log2(x: Number): Number {
-    ret bytecode("LOG2", x)
-}
+fn log2(x: Number): Number ...
 
 @lower
-fn log10(x: Number): Number {
-    ret bytecode("LOG10", x)
-}
+fn log10(x: Number): Number ...
 
 /**
  * ROOT FUNCTIONS
  */
 
 @lower
-fn sqrt(x: Number): Number {
-    ret bytecode("SQRT", x)
-}
+fn sqrt(x: Number): Number ...
 
 @lower
-fn cbrt(x: Number): Number {
-    ret bytecode("CBRT", x)
-}
+fn cbrt(x: Number): Number ...
 
 /**
  * POWER FUNCTIONS
  */
 
 @lower
-fn pow(x: Number, exp: Number): Number {
-    ret bytecode("POW", x, exp)
-}
+fn pow(x: Number, exp: Number): Number ...
 
 @lower
-fn exp(x: Number): Number {
-    ret bytecode("EXP", x)
-}
+fn exp(x: Number): Number ...
 
 fn clamp(x: Number, min: Number, max: Number): Number {
     let out: Any = x
@@ -202,59 +134,37 @@ fn clamp(x: Number, min: Number, max: Number): Number {
  */
 
 @lower
-fn abs(x: Number): Number {
-    ret bytecode("ABS", x)
-}
+fn abs(x: Number): Number ...
 
 @lower
-fn round(x: Number): Number {
-    ret bytecode("ROUND", x)
-}
+fn round(x: Number): Number ...
 
 @lower
-fn floor(x: Number): Number {
-    ret bytecode("FLOOR", x)
-}
+fn floor(x: Number): Number ...
 
 @lower
-fn ceil(x: Number): Number {
-    ret bytecode("CEIL", x)
-}
+fn ceil(x: Number): Number ...
 
 @lower
-fn sign(x: Number): Number {
-    ret bytecode("SIGN", x)
-}
+fn sign(x: Number): Number ...
 
 @lower
-fn max(x: Number, y: Number): Number {
-    ret bytecode("MAX", x, y)
-}
+fn max(x: Number, y: Number): Number ...
 
 @lower
-fn min(x: Number, y: Number): Number {
-    ret bytecode("MIN", x, y)
-}
+fn min(x: Number, y: Number): Number ...
 
 @lower
-fn lcm(x: Int, y: Int): Int {
-    ret bytecode("LCM", x, y)
-}
+fn lcm(x: Int, y: Int): Int ...
 
 @lower
-fn gcd(x: Int, y: Int): Int {
-    ret bytecode("GCD", x, y)
-}
+fn gcd(x: Int, y: Int): Int ...
 
 @lower
-fn deg2rad(x: Number): Number {
-    ret bytecode("DEG2RAD", x)
-}
+fn deg2rad(x: Number): Number ...
 
 @lower
-fn rad2deg(x: Number): Number {
-    ret bytecode("RAD2DEG", x)
-}
+fn rad2deg(x: Number): Number ...
 
 export acos
 export acosh

@@ -1,8 +1,8 @@
 /**
- * Compiler-provided IO facade.
- *
- * @see IO standard-library module
- */
+* Compiler-provided IO facade.
+*
+* @see IO standard-library module
+*/
 namespace IO {
     namespace In {
         fn readJson(path: String) -> Any
@@ -16,3 +16,7 @@ namespace IO {
         fn writeJson(path: String, value: Any) -> Void
     }
 }
+
+imm print = IO.Out.printLn
+imm printLn = IO.Out.printLn
+imm println = IO.Out.printLn

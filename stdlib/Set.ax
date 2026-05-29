@@ -13,9 +13,7 @@ namespace Set {
     }
 
     @lower
-    fn has(self: Set<Any>, value: Any): Bool {
-        ret bytecode("SET_HAS", self, value)
-    }
+    fn has(self: Set<Any>, value: Any): Bool ...
 
     fn delete(self: Set<Any>, value: Any): Set<Any> {
         let out = self
@@ -24,23 +22,29 @@ namespace Set {
     }
 
     @lower
-    fn union(self: Set<Any>, other: Set<Any>): Set<Any> {
-        ret bytecode("SET_UNION", self, other)
+    fn union(self: Set<Any>, other: Set<Any>): Set<Any> ...
+
+    @lower
+    fn intersect(self: Set<Any>, other: Set<Any>): Set<Any> ...
+
+    @lower
+    fn difference(self: Set<Any>, other: Set<Any>): Set<Any> ...
+
+    @lower
+    fn symmetricDifference(self: Set<Any>, other: Set<Any>): Set<Any> ...
+
+    @lower
+    fn toList(self: Set<Any>): List<Any> ...
+
+    fn toString(self: Set<Any>): String {
+        ret bytecode("CAST_STRING", self)
     }
 
     @lower
-    fn intersect(self: Set<Any>, other: Set<Any>): Set<Any> {
-        ret bytecode("SET_INTERSECT", self, other)
-    }
+    fn toSet(self: Set<Any>): Set<Any> ...
 
-    @lower
-    fn difference(self: Set<Any>, other: Set<Any>): Set<Any> {
-        ret bytecode("SET_DIFFERENCE", self, other)
-    }
-
-    @lower
-    fn symmetricDifference(self: Set<Any>, other: Set<Any>): Set<Any> {
-        ret bytecode("SET_SYMMETRIC_DIFF", self, other)
+    fn toMap(self: Set<Any>): Map<String, Any> {
+        ret map {"value": self}
     }
 }
 

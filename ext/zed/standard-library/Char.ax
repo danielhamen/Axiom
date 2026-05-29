@@ -13,8 +13,26 @@ namespace Char {
      * @returns Int numeric character value
      */
     @lower
-    fn toInt(self: Char): Int {
-        ret bytecode("CAST_INT", self)
+    fn toInt(self: Char): Int ...
+
+    /**
+     * Converts this character to its numeric value as a float.
+     *
+     * @arg self Char any character
+     * @returns Float numeric character value
+     */
+    fn toFloat(self: Char): Float {
+        ret bytecode("CAST_FLOAT", self)
+    }
+
+    /**
+     * Converts this character to a truthy/falsy value.
+     *
+     * @arg self Char any character
+     * @returns Bool character truthiness
+     */
+    fn toBool(self: Char): Bool {
+        ret bytecode("CAST_BOOL", self)
     }
 
     /**
@@ -24,8 +42,18 @@ namespace Char {
      * @returns String string form
      */
     @lower
-    fn toString(self: Char): String {
-        ret bytecode("CAST_STRING", self)
+    fn toString(self: Char): String ...
+
+    fn toList(self: Char): List<Any> {
+        ret [self]
+    }
+
+    fn toSet(self: Char): Set<Any> {
+        ret set {self}
+    }
+
+    fn toMap(self: Char): Map<String, Any> {
+        ret map {"value": self}
     }
 }
 

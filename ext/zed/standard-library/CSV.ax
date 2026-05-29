@@ -1,0 +1,30 @@
+/**
+ * CSV document literals and row/cell editing helpers.
+ *
+ * @example
+ * ```axiom
+ * let name = "Axiom"
+ * imm table: CSV = csv "name,score\n{name},10"
+ * ret table.cell(1, 0)
+ * ```
+ */
+module CSV
+
+namespace CSV {
+    @lower
+    fn parse(source: String): CSV ...
+
+    @lower
+    fn rows(self: CSV): List<String> ...
+
+    @lower
+    fn cell(self: CSV, row: Int, col: Int): String ...
+
+    @lower
+    fn setCell(self: CSV, row: Int, col: Int, value: String): CSV ...
+
+    @lower
+    fn toString(self: CSV): String ...
+}
+
+export CSV

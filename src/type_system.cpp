@@ -41,6 +41,10 @@ Type Type::primitive(TypeKind kind) {
         case TypeKind::Character: return Type{kind, "Char"};
         case TypeKind::String: return Type{kind, "String"};
         case TypeKind::Null: return Type{kind, "Null"};
+        case TypeKind::XML: return Type{kind, "XML"};
+        case TypeKind::JSON: return Type{kind, "JSON"};
+        case TypeKind::YAML: return Type{kind, "YAML"};
+        case TypeKind::CSV: return Type{kind, "CSV"};
         default: return Type::unknown();
     }
 }
@@ -151,6 +155,14 @@ Type type_from_ref(const TypeRef& ref) {
         type = Type::matrix();
     } else if (lowered == "error" || lowered == "exception") {
         type = Type::error();
+    } else if (lowered == "xml" || lowered == "html") {
+        type = Type::primitive(TypeKind::XML);
+    } else if (lowered == "json") {
+        type = Type::primitive(TypeKind::JSON);
+    } else if (lowered == "yaml" || lowered == "yml") {
+        type = Type::primitive(TypeKind::YAML);
+    } else if (lowered == "csv") {
+        type = Type::primitive(TypeKind::CSV);
     } else {
         type = Type::struct_type(ref.name);
     }
@@ -208,6 +220,10 @@ std::string type_to_bytecode_name(const Type& type) {
         case TypeKind::Vector: return "Vector";
         case TypeKind::Matrix: return "Matrix";
         case TypeKind::Error: return "Error";
+        case TypeKind::XML: return "String";
+        case TypeKind::JSON: return "Any";
+        case TypeKind::YAML: return "String";
+        case TypeKind::CSV: return "String";
         case TypeKind::Union: return "Any";
         case TypeKind::Function: return "Any";
         case TypeKind::Interface:
@@ -257,6 +273,15 @@ bool is_assignable(const Type& target, const Type& value) {
     if (target.kind == TypeKind::Number) {
         return is_numeric(value);
     }
+    if ((target.kind == TypeKind::XML || target.kind == TypeKind::YAML || target.kind == TypeKind::CSV) &&
+        value.kind == TypeKind::String) {
+        return true;
+    }
+    if (target.kind == TypeKind::JSON &&
+        (value.kind == TypeKind::Map || value.kind == TypeKind::List ||
+         value.kind == TypeKind::Tuple || value.kind == TypeKind::String)) {
+        return true;
+    }
     if ((target.kind == TypeKind::Float || target.kind == TypeKind::Integer) && value.kind == TypeKind::Number) {
         return true;
     }
@@ -284,6 +309,16 @@ bool is_assignable(const Type& target, const Type& value) {
     }
     if (target.kind == TypeKind::List && !target.arguments.empty() && !value.arguments.empty()) {
         return is_assignable(target.arguments.front(), value.arguments.front());
+    }
+    if (target.kind == TypeKind::Set && !target.arguments.empty() && !value.arguments.empty()) {
+        return is_assignable(target.arguments.front(), value.arguments.front());
+    }
+    if (target.kind == TypeKind::Map && !target.arguments.empty() && !value.arguments.empty()) {
+        if (target.arguments.size() < 2 || value.arguments.size() < 2) {
+            return true;
+        }
+        return is_assignable(target.arguments[0], value.arguments[0]) &&
+               is_assignable(target.arguments[1], value.arguments[1]);
     }
     if (target.kind == TypeKind::Struct) {
         return target.name == value.name;

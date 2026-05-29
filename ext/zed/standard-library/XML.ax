@@ -1,0 +1,33 @@
+/**
+ * XML document literals, DOM-style queries, and immutable editing helpers.
+ *
+ * @example
+ * ```axiom
+ * let name = "Axiom"
+ * imm doc: XML = xml <test>{name}</test>
+ * ret doc.getElementsByTagName("test")
+ * ```
+ */
+module XML
+
+namespace XML {
+    @lower
+    fn parse(source: String): XML ...
+
+    @lower
+    fn getElementsByTagName(self: XML, tag: String): List<String> ...
+
+    @lower
+    fn text(self: XML, tag: String): String ...
+
+    @lower
+    fn setText(self: XML, tag: String, value: String): XML ...
+
+    @lower
+    fn appendChild(self: XML, tag: String, child: XML): XML ...
+
+    @lower
+    fn toString(self: XML): String ...
+}
+
+export XML

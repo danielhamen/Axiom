@@ -13,7 +13,7 @@ version = "0.7.0"
 
 [grammars.axiom]
 repository = "file:///Users/danielhamen/Desktop/projects/dev/Axiom-IC/axiom/ext/zed/tree-sitter-axiom"
-rev = "e43f139146ffb16dff3af4f280a90d511369a65e"
+rev = "07253f4b7e67aa790a6983eb66b0fdace8ce9d09"
 
 [language_servers.axiom-language-server]
 language = "Axiom"

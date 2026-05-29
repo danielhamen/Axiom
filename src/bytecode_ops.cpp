@@ -44,6 +44,11 @@ constexpr auto kOps = std::to_array<BytecodeOpInfo>({
     {"PRINT", 1, "io"}, {"PRINTLN", 1, "io"}, {"READ_FILE", 2, "io"}, {"WRITE_FILE", 2, "io"},
     {"APPEND_FILE", 2, "io"}, {"FILE_EXISTS", 2, "io"}, {"DELETE_FILE", 1, "io"},
     {"TIME_NOW", 1, "time"}, {"SLEEP", 1, "time"},
+    {"OS_PLATFORM", 1, "os"}, {"OS_ARCH", 1, "os"}, {"OS_GETENV", 2, "os"},
+    {"OS_CWD", 1, "os"}, {"OS_SYSTEM", 2, "os"}, {"OS_IS_FILE", 2, "os"},
+    {"OS_IS_DIR", 2, "os"}, {"OS_MKDIR", 2, "os"}, {"OS_LISTDIR", 2, "os"},
+    {"PATH_JOIN", 3, "path"}, {"PATH_BASENAME", 2, "path"}, {"PATH_DIRNAME", 2, "path"},
+    {"PATH_EXT", 2, "path"}, {"PATH_ABS", 2, "path"},
 
     {"PUSH", 1, "stack"}, {"POP", 1, "stack"}, {"CALL", 1, "function"}, {"RET", 0, "function"},
     {"RETVAL", 1, "function"}, {"ARG", 1, "function"}, {"KWARG", 2, "function"},
@@ -70,7 +75,8 @@ constexpr auto kOps = std::to_array<BytecodeOpInfo>({
 
     {"SET_NEW", 1, "set"}, {"SET_ADD", 2, "set"}, {"SET_HAS", 3, "set"}, {"SET_DELETE", 2, "set"},
     {"SET_UNION", 3, "set"}, {"SET_INTERSECT", 3, "set"}, {"SET_DIFFERENCE", 3, "set"},
-    {"SET_SYMMETRIC_DIFF", 3, "set"}, {"SET_VALIDATE", 3, "set"}, {"SET_ASSERT", 2, "set"},
+    {"SET_SYMMETRIC_DIFF", 3, "set"}, {"SET_TO_LIST", 2, "set"},
+    {"SET_VALIDATE", 3, "set"}, {"SET_ASSERT", 2, "set"},
 
     {"STRUCT_DEF_NEW", 1, "struct"}, {"STRUCT_DEF_NAME", 2, "struct"}, {"STRUCT_DEF_FIELD", 3, "struct"},
     {"STRUCT_DEF_FIELD_DEFAULT", 4, "struct"}, {"STRUCT_DEF_FIELD_VISIBILITY", 3, "struct"},
@@ -108,10 +114,15 @@ constexpr auto kOps = std::to_array<BytecodeOpInfo>({
     {"REG_REPLACE", 4, "regex"}, {"REG_GROUPS", 3, "regex"}, {"SQL_LOAD", 2, "sql"},
     {"SQL_QUERY", 3, "sql"}, {"SQL_EXECUTE", 3, "sql"}, {"JSON_STR_LOAD", 2, "json"},
     {"JSON_FILE_LOAD", 2, "json"}, {"JSON_STR_DUMP", 2, "json"}, {"JSON_FILE_DUMP", 2, "json"},
+    {"JSON_GET", 3, "json"}, {"JSON_SET", 4, "json"}, {"JSON_STRINGIFY", 2, "json"},
+    {"XML_PARSE", 2, "xml"}, {"XML_GET_ELEMENTS", 3, "xml"}, {"XML_TEXT", 3, "xml"},
+    {"XML_SET_TEXT", 4, "xml"}, {"XML_APPEND_CHILD", 4, "xml"},
+    {"YAML_PARSE", 2, "yaml"}, {"YAML_GET", 3, "yaml"}, {"YAML_SET", 4, "yaml"},
+    {"CSV_PARSE", 2, "csv"}, {"CSV_ROWS", 2, "csv"}, {"CSV_CELL", 4, "csv"}, {"CSV_SET_CELL", 5, "csv"},
 
     {"TYPEOF", 2, "type"}, {"TYPE_IS", 3, "type"}, {"TYPE_ASSERT", 2, "type"}, {"TYPE_HINT", 2, "type"},
     {"TYPE_ALIAS", 2, "type"}, {"CAST_INT", 2, "type"}, {"CAST_FLOAT", 2, "type"},
-    {"CAST_BOOL", 2, "type"}, {"CAST_STRING", 2, "type"}, {"IS_NULL", 2, "type"},
+    {"CAST_BOOL", 2, "type"}, {"CAST_STRING", 2, "type"}, {"TO_LIST", 2, "type"}, {"IS_NULL", 2, "type"},
     {"IS_NAN", 2, "type"}, {"IS_INF", 2, "type"},
 
     {"LOAD", 2, "memory"}, {"LOAD_RANGE", 3, "memory"}, {"STORE", 2, "memory"}, {"IMM", 1, "memory"},

@@ -21,19 +21,13 @@ fn assert(condition: Bool = true, message: String = "Assertion failed"): Void {
 
 namespace Error {
     @lower
-    fn type(self: Error): String {
-        ret bytecode("ERROR_TYPE", self)
-    }
+    fn type(self: Error): String ...
 
     @lower
-    fn message(self: Error): String {
-        ret bytecode("ERROR_MESSAGE", self)
-    }
+    fn message(self: Error): String ...
 
     @lower
-    fn is(self: Error, kind: String): Bool {
-        ret bytecode("ERROR_IS", self, kind)
-    }
+    fn is(self: Error, kind: String): Bool ...
 }
 
 export Error

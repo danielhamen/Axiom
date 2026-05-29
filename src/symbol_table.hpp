@@ -44,6 +44,7 @@ struct Symbol {
     bool static_method = false;
     bool property_method = false;
     bool constructor_method = false;
+    bool operator_method = false;
     bool escaping = false;
     bool deferred = false;
     bool entry = false;

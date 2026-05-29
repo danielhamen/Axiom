@@ -1,0 +1,128 @@
+/**
+ * Shared type interoperability helpers.
+ *
+ * Axiom currently has structs rather than classes. Structs can opt into the
+ * common object surface with `extends Object`; primitive and collection types
+ * expose the same conversion names through their type namespaces.
+ */
+
+module Types
+
+struct Object {
+    /**
+     * Converts any Object-derived struct to its runtime string form.
+     *
+     * @returns String rendered object value
+     */
+    @method
+    fn toString(): String {
+        ret bytecode("CAST_STRING", self)
+    }
+
+    /**
+     * Wraps this object as a single-item list.
+     *
+     * @returns List list containing this object
+     */
+    @method
+    fn toList(): List<Any> {
+        ret [self]
+    }
+
+    /**
+     * Wraps this object in a predictable map shape.
+     *
+     * @returns Map map containing the object string and value
+     */
+    @method
+    fn toMap(): Map<String, Any> {
+        ret map {"type": typeof(self), "value": self}
+    }
+
+    /**
+     * Object references are truthy by default.
+     *
+     * @returns Bool true
+     */
+    @method
+    fn toBool(): Bool {
+        ret true
+    }
+}
+
+namespace Types {
+    fn toString(self: Any): String {
+        ret bytecode("CAST_STRING", self)
+    }
+
+    fn toInt(self: Any): Int {
+        ret bytecode("CAST_INT", self)
+    }
+
+    fn toFloat(self: Any): Float {
+        ret bytecode("CAST_FLOAT", self)
+    }
+
+    fn toBool(self: Any): Bool {
+        ret bytecode("CAST_BOOL", self)
+    }
+
+    fn toList(self: Any): List<Any> {
+        ret bytecode("TO_LIST", self)
+    }
+
+    fn toSet(self: Any): Set<Any> {
+        ret set {item for item in Types.toList(self)}
+    }
+
+    fn toMap(self: Any): Map<String, Any> {
+        ret map {"value": self}
+    }
+
+    fn typeName(self: Any): String {
+        ret typeof(self)
+    }
+}
+
+fn toString(obj: Any): String {
+    ret Types.toString(obj)
+}
+
+fn toInt(obj: Any): Int {
+    ret Types.toInt(obj)
+}
+
+fn toFloat(obj: Any): Float {
+    ret Types.toFloat(obj)
+}
+
+fn toBool(obj: Any): Bool {
+    ret Types.toBool(obj)
+}
+
+fn toList(obj: Any): List<Any> {
+    ret Types.toList(obj)
+}
+
+fn toSet(obj: Any): Set<Any> {
+    ret Types.toSet(obj)
+}
+
+fn toMap(obj: Any): Map<String, Any> {
+    ret Types.toMap(obj)
+}
+
+fn typeName(obj: Any): String {
+    ret Types.typeName(obj)
+}
+
+export Object
+export Types
+export toString
+export toInt
+export toFloat
+export toBool
+export toList
+export toSet
+export toMap
+export typeName

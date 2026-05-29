@@ -1,8 +1,9 @@
 /**
- * Compiler-level numeric type.
- *
- * @returns Number numeric value
- * @see Int integer source type
- * @see Float floating-point source type
- */
-typealias Number = Int
+* Compiler-level numeric type.
+*
+* @returns Number numeric value
+* @see Int integer source type
+* @see Float floating-point source type
+*/
+typealias Number = Int | Float
+

@@ -1,12 +1,18 @@
 #include "tokenizer.hpp"
 
+#include <algorithm>
 #include <cctype>
+#include <limits>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace axiom {
 
 namespace {
+
+constexpr char kInterpolationStart = '\x1E';
+constexpr char kInterpolationEnd = '\x1F';
 
 bool is_identifier_start(char ch) {
     return std::isalpha(static_cast<unsigned char>(ch)) || ch == '_';
@@ -14,6 +20,15 @@ bool is_identifier_start(char ch) {
 
 bool is_identifier_part(char ch) {
     return std::isalnum(static_cast<unsigned char>(ch)) || ch == '_';
+}
+
+bool is_xml_name_start(char ch) {
+    return std::isalpha(static_cast<unsigned char>(ch)) || ch == '_' || ch == ':';
+}
+
+bool is_xml_name_part(char ch) {
+    return is_xml_name_start(ch) || std::isdigit(static_cast<unsigned char>(ch)) ||
+           ch == '-' || ch == '.';
 }
 
 class Tokenizer {
@@ -60,6 +75,15 @@ private:
             return false;
         }
         advance();
+        return true;
+    }
+
+    bool starts_with(std::string_view text) const {
+        for (std::size_t i = 0; i < text.size(); i++) {
+            if (peek(i) != text[i]) {
+                return false;
+            }
+        }
         return true;
     }
 
@@ -124,7 +148,11 @@ private:
                 add_simple(TokenKind::Semicolon, start);
                 return;
             case '?':
-                add_simple(TokenKind::Question, start);
+                if (match('>')) {
+                    add_simple(TokenKind::Probabilistic, start);
+                } else {
+                    add_simple(match('?') ? TokenKind::NullCoalesce : TokenKind::Question, start);
+                }
                 return;
             case '@':
                 add_simple(TokenKind::At, start);
@@ -172,7 +200,11 @@ private:
                 add_simple(match('&') ? TokenKind::AndAnd : TokenKind::Amp, start);
                 return;
             case '|':
-                add_simple(match('|') ? TokenKind::OrOr : TokenKind::Pipe, start);
+                if (match('|')) {
+                    add_simple(TokenKind::OrOr, start);
+                } else {
+                    add_simple(match('>') ? TokenKind::PipeForward : TokenKind::Pipe, start);
+                }
                 return;
             case '^':
                 add_simple(TokenKind::Caret, start);
@@ -250,6 +282,13 @@ private:
             if (is_at_end()) {
                 break;
             }
+            if (peek() == '(') {
+                advance();
+                value += kInterpolationStart;
+                value += scan_interpolation(start);
+                value += kInterpolationEnd;
+                continue;
+            }
             const char escaped = advance();
             switch (escaped) {
                 case 'n':
@@ -281,6 +320,58 @@ private:
 
         advance();
         add(TokenKind::String, start, location_, std::move(value));
+    }
+
+    std::string scan_interpolation(SourceLocation string_start) {
+        std::string raw;
+        std::size_t depth = 1;
+        while (!is_at_end()) {
+            const char ch = advance();
+            if (ch == '"' || ch == '\'') {
+                raw += ch;
+                raw += scan_interpolation_quoted(ch, string_start);
+                continue;
+            }
+            if (ch == '(') {
+                depth++;
+                raw += ch;
+                continue;
+            }
+            if (ch == ')') {
+                depth--;
+                if (depth == 0) {
+                    return raw;
+                }
+                raw += ch;
+                continue;
+            }
+            raw += ch;
+        }
+        diagnostic("Unterminated string interpolation", string_start);
+        return raw;
+    }
+
+    std::string scan_interpolation_quoted(char quote, SourceLocation string_start) {
+        std::string raw;
+        while (!is_at_end()) {
+            const char ch = advance();
+            raw += ch;
+            if (ch == '\\') {
+                if (!is_at_end()) {
+                    raw += advance();
+                }
+                continue;
+            }
+            if (ch == quote) {
+                return raw;
+            }
+            if (ch == '\n') {
+                diagnostic("Unterminated string interpolation literal", string_start);
+                return raw;
+            }
+        }
+        diagnostic("Unterminated string interpolation literal", string_start);
+        return raw;
     }
 
     void scan_char(SourceLocation start) {
@@ -321,20 +412,242 @@ private:
     }
 
     void scan_number(SourceLocation start) {
-        while (std::isdigit(static_cast<unsigned char>(peek()))) {
+        auto consume_digits = [&]() {
+            while (std::isalnum(static_cast<unsigned char>(peek())) || peek() == '_') {
+                advance();
+            }
+        };
+        auto clean = [](std::string value) {
+            value.erase(std::remove(value.begin(), value.end(), '_'), value.end());
+            return value;
+        };
+        auto parse_prefixed_integer = [&](int base, std::size_t prefix_len) {
+            consume_digits();
+            std::string raw(source_.substr(start.offset + prefix_len, location_.offset - start.offset - prefix_len));
+            raw = clean(std::move(raw));
+            std::uint64_t value = 0;
+            for (char ch : raw) {
+                int digit = -1;
+                if (ch >= '0' && ch <= '9') digit = ch - '0';
+                else if (ch >= 'a' && ch <= 'f') digit = 10 + ch - 'a';
+                else if (ch >= 'A' && ch <= 'F') digit = 10 + ch - 'A';
+                if (digit < 0 || digit >= base) {
+                    diagnostic("Invalid digit in numeric literal", start);
+                    add(TokenKind::Invalid, start, location_, std::string(source_.substr(start.offset, location_.offset - start.offset)));
+                    return;
+                }
+                if (value > (std::numeric_limits<std::uint64_t>::max() - static_cast<std::uint64_t>(digit)) / static_cast<std::uint64_t>(base)) {
+                    diagnostic("Integer literal is too large", start);
+                    add(TokenKind::Invalid, start, location_, std::string(source_.substr(start.offset, location_.offset - start.offset)));
+                    return;
+                }
+                value = value * static_cast<std::uint64_t>(base) + static_cast<std::uint64_t>(digit);
+            }
+            add(TokenKind::Integer, start, location_, std::to_string(value));
+        };
+
+        if (source_[start.offset] == '0' && (peek() == 'x' || peek() == 'X')) {
             advance();
+            parse_prefixed_integer(16, 2);
+            return;
         }
+        if (source_[start.offset] == '0' && (peek() == 'b' || peek() == 'B')) {
+            advance();
+            parse_prefixed_integer(2, 2);
+            return;
+        }
+        if (source_[start.offset] == '0' && (peek() == 'o' || peek() == 'O')) {
+            advance();
+            parse_prefixed_integer(8, 2);
+            return;
+        }
+
+        auto consume_decimal_tail = [&]() {
+            while (true) {
+                if (std::isdigit(static_cast<unsigned char>(peek()))) {
+                    advance();
+                    continue;
+                }
+                if (peek() == '_' && std::isdigit(static_cast<unsigned char>(peek(1)))) {
+                    advance();
+                    advance();
+                    continue;
+                }
+                break;
+            }
+        };
+
+        consume_decimal_tail();
 
         TokenKind kind = TokenKind::Integer;
         if (peek() == '.' && peek(1) != '.' && std::isdigit(static_cast<unsigned char>(peek(1)))) {
             kind = TokenKind::Float;
             advance();
-            while (std::isdigit(static_cast<unsigned char>(peek()))) {
-                advance();
+            consume_decimal_tail();
+        }
+
+        add(kind, start, location_, clean(std::string(source_.substr(start.offset, location_.offset - start.offset))));
+    }
+
+    void scan_raw_document_literal(SourceLocation start) {
+        std::string value;
+        while (!is_at_end() && peek() != '\n' && peek() != ';') {
+            value += advance();
+        }
+        add(TokenKind::String, start, location_, std::move(value));
+    }
+
+    void consume_raw_xml_until(std::string& value, std::string_view terminator) {
+        while (!is_at_end()) {
+            value += advance();
+            if (value.size() >= terminator.size() &&
+                value.compare(value.size() - terminator.size(),
+                              terminator.size(),
+                              terminator.data(),
+                              terminator.size()) == 0) {
+                return;
+            }
+        }
+    }
+
+    void consume_xml_tag_tail(std::string& tag_text, bool& self_closing) {
+        char quote = '\0';
+        char last_non_space = '\0';
+        while (!is_at_end()) {
+            const char ch = advance();
+            tag_text += ch;
+            if (quote != '\0') {
+                if (ch == quote) {
+                    quote = '\0';
+                }
+                continue;
+            }
+            if (ch == '"' || ch == '\'') {
+                quote = ch;
+                continue;
+            }
+            if (ch == '>') {
+                self_closing = last_non_space == '/';
+                return;
+            }
+            if (!std::isspace(static_cast<unsigned char>(ch))) {
+                last_non_space = ch;
+            }
+        }
+    }
+
+    void scan_xml_document_literal(SourceLocation start, bool parenthesized) {
+        std::string value;
+        std::vector<std::string> stack;
+        bool saw_root = false;
+        bool terminated = false;
+        SourceLocation token_end = start;
+
+        while (!is_at_end()) {
+            if (peek() != '<') {
+                value += advance();
+                continue;
+            }
+
+            if (starts_with("<!--")) {
+                consume_raw_xml_until(value, "-->");
+                continue;
+            }
+            if (starts_with("<![CDATA[")) {
+                consume_raw_xml_until(value, "]]>");
+                continue;
+            }
+            if (starts_with("<?")) {
+                consume_raw_xml_until(value, "?>");
+                continue;
+            }
+            if (starts_with("<!")) {
+                consume_raw_xml_until(value, ">");
+                continue;
+            }
+
+            std::string tag_text;
+            tag_text += advance();
+            const bool closing = match('/');
+            if (closing) {
+                tag_text += '/';
+            }
+
+            while (std::isspace(static_cast<unsigned char>(peek()))) {
+                tag_text += advance();
+            }
+
+            std::string name;
+            if (!is_xml_name_start(peek())) {
+                while (!is_at_end()) {
+                    const char ch = advance();
+                    tag_text += ch;
+                    if (ch == '>') {
+                        break;
+                    }
+                }
+                value += tag_text;
+                continue;
+            }
+            while (is_xml_name_part(peek())) {
+                const char ch = advance();
+                name += ch;
+                tag_text += ch;
+            }
+
+            bool self_closing = false;
+            consume_xml_tag_tail(tag_text, self_closing);
+            value += tag_text;
+
+            if (closing) {
+                if (stack.empty()) {
+                    diagnostic("Unexpected XML closing tag: " + name, start);
+                } else if (stack.back() != name) {
+                    diagnostic("Mismatched XML closing tag: expected </" + stack.back() +
+                                   ">, found </" + name + ">",
+                               start);
+                    auto found = std::find(stack.rbegin(), stack.rend(), name);
+                    if (found != stack.rend()) {
+                        stack.erase(found.base() - 1, stack.end());
+                    }
+                } else {
+                    stack.pop_back();
+                }
+                if (saw_root && stack.empty()) {
+                    terminated = true;
+                    token_end = location_;
+                    break;
+                }
+                continue;
+            }
+
+            saw_root = true;
+            if (!self_closing) {
+                stack.push_back(std::move(name));
+            } else if (stack.empty()) {
+                terminated = true;
+                token_end = location_;
+                break;
             }
         }
 
-        add(kind, start, location_, std::string(source_.substr(start.offset, location_.offset - start.offset)));
+        if (!terminated) {
+            diagnostic(stack.empty() ? "Unterminated XML literal" :
+                                       "Unterminated XML literal; expected closing </" + stack.back() + ">",
+                       start);
+            token_end = location_;
+        }
+
+        if (parenthesized) {
+            while (std::isspace(static_cast<unsigned char>(peek()))) {
+                advance();
+            }
+            if (!match(')')) {
+                diagnostic("Expected ')' after parenthesized XML literal", start);
+            }
+        }
+
+        add(TokenKind::String, start, token_end, std::move(value));
     }
 
     void scan_identifier(SourceLocation start) {
@@ -343,7 +656,49 @@ private:
         }
 
         std::string text(source_.substr(start.offset, location_.offset - start.offset));
-        add(keyword_kind(text), start, location_, std::move(text));
+        const std::string keyword_text = text;
+        add(keyword_kind(keyword_text), start, location_, std::move(text));
+
+        if (keyword_text != "xml" && keyword_text != "yaml" && keyword_text != "csv") {
+            return;
+        }
+
+        std::size_t distance = 0;
+        while (peek(distance) == ' ' || peek(distance) == '\t' || peek(distance) == '\r') {
+            distance++;
+        }
+        const char next = peek(distance);
+        bool parenthesized_xml = false;
+        if (keyword_text == "xml" && next == '(') {
+            std::size_t inner = distance + 1;
+            while (std::isspace(static_cast<unsigned char>(peek(inner)))) {
+                inner++;
+            }
+            parenthesized_xml = peek(inner) == '<';
+        }
+        const bool starts_raw_xml = keyword_text == "xml" && (next == '<' || parenthesized_xml);
+        const bool starts_raw_data =
+            (keyword_text == "yaml" || keyword_text == "csv") &&
+            next != '\0' && next != '\n' && next != ';' && next != '"' &&
+            next != '{' && next != '[' && next != '(' && next != '.';
+        if (!starts_raw_xml && !starts_raw_data) {
+            return;
+        }
+
+        while (peek() == ' ' || peek() == '\t' || peek() == '\r') {
+            advance();
+        }
+        if (starts_raw_xml) {
+            if (parenthesized_xml) {
+                advance();
+                while (std::isspace(static_cast<unsigned char>(peek()))) {
+                    advance();
+                }
+            }
+            scan_xml_document_literal(location_, parenthesized_xml);
+            return;
+        }
+        scan_raw_document_literal(location_);
     }
 
     static TokenKind keyword_kind(const std::string& text) {
@@ -388,6 +743,11 @@ private:
             {"protected", TokenKind::KeywordProtected},
             {"goto", TokenKind::KeywordGoto},
             {"label", TokenKind::KeywordLabel},
+            {"and", TokenKind::KeywordAnd},
+            {"or", TokenKind::KeywordOr},
+            {"not", TokenKind::KeywordNot},
+            {"is", TokenKind::KeywordIs},
+            {"as", TokenKind::KeywordAs},
         };
         const auto it = keywords.find(text);
         return it == keywords.end() ? TokenKind::Identifier : it->second;
@@ -452,6 +812,11 @@ std::string_view token_kind_name(TokenKind kind) {
         case TokenKind::KeywordProtected: return "protected";
         case TokenKind::KeywordGoto: return "goto";
         case TokenKind::KeywordLabel: return "label";
+        case TokenKind::KeywordAnd: return "and";
+        case TokenKind::KeywordOr: return "or";
+        case TokenKind::KeywordNot: return "not";
+        case TokenKind::KeywordIs: return "is";
+        case TokenKind::KeywordAs: return "as";
         case TokenKind::LeftParen: return "(";
         case TokenKind::RightParen: return ")";
         case TokenKind::LeftBrace: return "{";
@@ -469,6 +834,9 @@ std::string_view token_kind_name(TokenKind kind) {
         case TokenKind::DoubleColon: return "::";
         case TokenKind::Arrow: return "->";
         case TokenKind::FatArrow: return "=>";
+        case TokenKind::Probabilistic: return "?>";
+        case TokenKind::NullCoalesce: return "??";
+        case TokenKind::PipeForward: return "|>";
         case TokenKind::Plus: return "+";
         case TokenKind::Minus: return "-";
         case TokenKind::Star: return "*";

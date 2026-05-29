@@ -1,6 +1,51 @@
 /**
- * Structured JSON parsing and serialization helpers.
+ * JSON parsing, serialization, and document editing helpers.
  *
- * @see IO input/output JSON facade
+ * @see IO compiler-provided JSON bytecode facade
  */
 module JSON
+
+namespace JSON {
+    fn parse(source: String): Any {
+        ret IO.In.parseJson(source)
+    }
+
+    fn stringify(value: Any): String {
+        ret IO.Out.toJson(value)
+    }
+
+    fn read(path: String): Any {
+        ret IO.In.readJson(path)
+    }
+
+    fn readFile(path: String): Any {
+        ret IO.In.readJson(path)
+    }
+
+    fn write(path: String, value: Any): Void {
+        IO.Out.writeJson(path, value)
+    }
+
+    fn writeFile(path: String, value: Any): Void {
+        IO.Out.writeJson(path, value)
+    }
+
+    fn fromString(source: String): Any {
+        ret IO.In.parseJson(source)
+    }
+
+    fn toString(value: Any): String {
+        ret IO.Out.toJson(value)
+    }
+
+    @lower
+    fn get(self: JSON, key: String): Any ...
+
+    @lower
+    fn set(self: JSON, key: String, value: Any): JSON ...
+
+    @lower
+    fn toJson(self: JSON): String ...
+}
+
+export JSON

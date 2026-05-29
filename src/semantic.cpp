@@ -80,6 +80,7 @@ Type io_call_type(const std::string& callee) {
 
 std::optional<std::string> extension_namespace_for_type(const Type& type) {
     switch (type.kind) {
+        case TypeKind::Any: return std::string("Types");
         case TypeKind::Integer: return std::string("Int");
         case TypeKind::Float: return std::string("Float");
         case TypeKind::Boolean: return std::string("Bool");
@@ -92,6 +93,10 @@ std::optional<std::string> extension_namespace_for_type(const Type& type) {
         case TypeKind::Vector: return std::string("Vector");
         case TypeKind::Matrix: return std::string("Matrix");
         case TypeKind::Error: return std::string("Error");
+        case TypeKind::XML: return std::string("XML");
+        case TypeKind::JSON: return std::string("JSON");
+        case TypeKind::YAML: return std::string("YAML");
+        case TypeKind::CSV: return std::string("CSV");
         default: return std::nullopt;
     }
 }
@@ -126,7 +131,34 @@ bool is_known_decorator(const std::string& name) {
            name == "noinline" ||
            name == "deprecated" ||
            name == "lower" ||
+           name == "operator" ||
            name == "omitDir";
+}
+
+bool is_operator_function_name(const std::string& name) {
+    return name == "==" || name == "!=" ||
+           name == "<" || name == "<=" ||
+           name == ">" || name == ">=" ||
+           name == "+" || name == "-" ||
+           name == "*" || name == "/" ||
+           name == "%" || name == "in" ||
+           name == ":";
+}
+
+std::string operator_emitted_name(const std::string& name) {
+    if (name == "==") return "op_eq";
+    if (name == "!=") return "op_neq";
+    if (name == "<") return "op_lt";
+    if (name == "<=") return "op_lte";
+    if (name == ">") return "op_gt";
+    if (name == ">=") return "op_gte";
+    if (name == "+") return "op_add";
+    if (name == "-") return "op_sub";
+    if (name == "*") return "op_mul";
+    if (name == "/") return "op_div";
+    if (name == "%") return "op_mod";
+    if (name == "in" || name == ":") return "op_in";
+    return name;
 }
 
 bool can_call_without_arguments(const Symbol& symbol) {
@@ -193,6 +225,53 @@ Type tuple_element_fallback(const Type& tuple) {
         }
     }
     return first;
+}
+
+void append_unique_type(std::vector<Type>& out, const Type& type) {
+    if (type.kind == TypeKind::Union) {
+        for (const Type& member : type.arguments) {
+            append_unique_type(out, member);
+        }
+        return;
+    }
+    const std::string shape = type_to_string(type);
+    if (std::ranges::none_of(out, [&](const Type& existing) {
+            return type_to_string(existing) == shape;
+        })) {
+        out.push_back(type);
+    }
+}
+
+Type merge_literal_types(const std::vector<Type>& types) {
+    if (types.empty()) {
+        return Type::any();
+    }
+
+    Type merged = types.front();
+    if (merged.kind == TypeKind::Unknown || merged.kind == TypeKind::Any) {
+        return Type::any();
+    }
+
+    for (std::size_t i = 1; i < types.size(); i++) {
+        const Type& current = types[i];
+        if (current.kind == TypeKind::Unknown || current.kind == TypeKind::Any) {
+            return Type::any();
+        }
+        if (is_numeric(merged) && is_numeric(current)) {
+            merged = common_numeric_type(merged, current);
+            continue;
+        }
+        if (is_assignable(merged, current) && is_assignable(current, merged)) {
+            continue;
+        }
+
+        std::vector<Type> union_members;
+        append_unique_type(union_members, merged);
+        append_unique_type(union_members, current);
+        merged = Type::union_type(std::move(union_members));
+    }
+
+    return merged;
 }
 
 std::optional<std::size_t> integer_literal_index(const Expression* expr) {
@@ -719,6 +798,12 @@ private:
                 }
                 continue;
             }
+            if (decorator.name == "operator") {
+                if (target != "function" || !is_struct_method) {
+                    diagnostic_decorator(decorator, "@operator is only valid on struct methods");
+                }
+                continue;
+            }
             if (decorator.name == "deprecated") {
                 continue;
             }
@@ -782,10 +867,27 @@ private:
         const bool has_constructor = has_decorator(fn.decorators, "constructor");
         const bool has_defer = has_decorator(fn.decorators, "defer");
         const bool has_entry = has_decorator(fn.decorators, "entry");
+        const bool has_operator = has_decorator(fn.decorators, "operator");
+        if (is_operator_function_name(fn.name) && !has_operator) {
+            diagnostic(fn, "Operator function `" + fn.name + "` must be annotated with @operator");
+        }
         if (is_struct_method) {
             const bool has_method = has_decorator(fn.decorators, "method");
             const bool has_staticmethod = has_decorator(fn.decorators, "staticmethod");
-            if (has_constructor) {
+            if (has_operator) {
+                if (is_static_struct_method) {
+                    diagnostic(fn, "@operator is not valid on static struct methods");
+                }
+                if (!is_operator_function_name(fn.name)) {
+                    diagnostic(fn, "@operator method `" + fn.name + "` must use an overloadable operator name");
+                }
+                if (has_method || has_staticmethod || has_property || has_constructor) {
+                    diagnostic(fn, "@operator method `" + fn.name + "` cannot also use @method, @staticmethod, @property, or @constructor");
+                }
+                if (fn.parameters.size() != 2) {
+                    diagnostic(fn, "@operator method `" + fn.name + "` must take exactly two operands");
+                }
+            } else if (has_constructor) {
                 if (is_static_struct_method) {
                     diagnostic(fn, "@constructor is not valid on static struct method `" + fn.name + "`");
                 }
@@ -1297,19 +1399,21 @@ private:
             return;
         }
         Symbol method_symbol;
+        const bool is_operator = has_decorator(method.function->decorators, "operator");
         method_symbol.kind = SymbolKind::Function;
         method_symbol.name = st.name + "." + method.function->name;
-        method_symbol.emitted_name = st.name + "_" + method.function->name;
+        method_symbol.emitted_name = st.name + "_" + operator_emitted_name(method.function->name);
         method_symbol.type = method.function->return_type ? resolve_type_ref(*method.function->return_type, false) : Type::any();
         method_symbol.static_method = method.is_static;
         method_symbol.property_method = has_decorator(method.function->decorators, "property");
         method_symbol.constructor_method = has_decorator(method.function->decorators, "constructor");
+        method_symbol.operator_method = is_operator;
         method_symbol.escaping = false;
         method_symbol.lowered = has_decorator(method.function->decorators, "lower");
         method_symbol.omit_dir = has_decorator(method.function->decorators, "omitDir");
         method_symbol.exported = false;
         method_symbol.visibility = method.visibility;
-        if (!method.is_static) {
+        if (!method.is_static && !is_operator) {
             method_symbol.parameters.push_back(ParameterSymbol{"self", Type::struct_type(st.name), false, false});
         }
         for (const Parameter& parameter : method.function->parameters) {
@@ -1375,6 +1479,8 @@ private:
             diagnostic(*alias, "`typealias` is only valid at the top level");
         } else if (auto* var = dynamic_cast<const VariableDeclaration*>(&statement)) {
             analyze_variable(*var);
+        } else if (auto* destructuring = dynamic_cast<const DestructuringDeclaration*>(&statement)) {
+            analyze_destructuring(*destructuring);
         } else if (auto* fn = dynamic_cast<const FunctionDeclaration*>(&statement)) {
             analyze_function(*fn, fn->name);
         } else if (auto* iface = dynamic_cast<const InterfaceDeclaration*>(&statement)) {
@@ -1451,6 +1557,81 @@ private:
         if (!result_.symbols.declare(std::move(symbol))) {
             diagnostic(var, "Duplicate local symbol: " + var.name);
         }
+    }
+
+    Type pattern_entry_type(const Type& source_type, const BindingPatternEntry& entry, std::size_t index) {
+        if (entry.rest) {
+            if (source_type.kind == TypeKind::Map) {
+                return source_type;
+            }
+            if ((source_type.kind == TypeKind::List || source_type.kind == TypeKind::Set) && !source_type.arguments.empty()) {
+                return Type::list(source_type.arguments.front());
+            }
+            return Type::list(Type::any());
+        }
+        if (source_type.kind == TypeKind::Tuple) {
+            return index < source_type.arguments.size() ? source_type.arguments[index] : Type::any();
+        }
+        if ((source_type.kind == TypeKind::List || source_type.kind == TypeKind::Set) && !source_type.arguments.empty()) {
+            return source_type.arguments.front();
+        }
+        if (source_type.kind == TypeKind::Map && source_type.arguments.size() >= 2) {
+            return source_type.arguments[1];
+        }
+        if (source_type.kind == TypeKind::Struct && !entry.key.empty()) {
+            if (const StructFieldSymbol* field = find_struct_field(source_type.name, entry.key)) {
+                return field->type;
+            }
+        }
+        if (entry.default_value) {
+            Type default_type = infer_expression(*entry.default_value);
+            if (source_type.kind == TypeKind::Null || source_type.kind == TypeKind::Unknown ||
+                source_type.kind == TypeKind::Any) {
+                return default_type;
+            }
+        }
+        return Type::any();
+    }
+
+    void declare_pattern(const BindingPattern& pattern,
+                         const Type& source_type,
+                         bool immutable,
+                         const AstNode& owner) {
+        if (pattern.kind == BindingPatternKind::Identifier) {
+            Symbol symbol;
+            symbol.kind = SymbolKind::Variable;
+            symbol.name = pattern.name;
+            symbol.type = source_type.kind == TypeKind::Unknown ? Type::any() : source_type;
+            symbol.immutable = immutable;
+            if (!result_.symbols.declare(std::move(symbol))) {
+                diagnostic(owner, "Duplicate local symbol in destructuring pattern: " + pattern.name);
+            }
+            return;
+        }
+        for (std::size_t i = 0; i < pattern.entries.size(); i++) {
+            const BindingPatternEntry& entry = pattern.entries[i];
+            Type entry_type = pattern_entry_type(source_type, entry, i);
+            if (entry.default_value) {
+                Type default_type = infer_expression(*entry.default_value);
+                if (entry_type.kind == TypeKind::Null || entry_type.kind == TypeKind::Unknown ||
+                    entry_type.kind == TypeKind::Any) {
+                    entry_type = default_type;
+                }
+                if (!semantic_is_assignable(entry_type, default_type) && !semantic_is_assignable(default_type, entry_type)) {
+                    diagnostic(*entry.default_value, "Destructuring default has type " +
+                                                     type_to_string(default_type) + ", expected " +
+                                                     type_to_string(entry_type));
+                }
+            }
+            if (entry.pattern) {
+                declare_pattern(*entry.pattern, entry_type, immutable, owner);
+            }
+        }
+    }
+
+    void analyze_destructuring(const DestructuringDeclaration& decl) {
+        Type init = decl.initializer ? infer_expression(*decl.initializer) : Type::primitive(TypeKind::Null);
+        declare_pattern(decl.pattern, init, decl.immutable, decl);
     }
 
     void analyze_function(const FunctionDeclaration& fn,
@@ -1655,12 +1836,75 @@ private:
                     return Type::unknown();
             }
         }
+        if (auto* doc = dynamic_cast<const DocumentExpression*>(&expr)) {
+            if (doc->value) {
+                infer_expression(*doc->value);
+            }
+            for (const DocumentTemplateSegment& segment : doc->segments) {
+                if (segment.expression) {
+                    infer_expression(*segment.expression);
+                }
+            }
+            if (doc->format == "XML") return Type::primitive(TypeKind::XML);
+            if (doc->format == "JSON") return Type::primitive(TypeKind::JSON);
+            if (doc->format == "YAML") return Type::primitive(TypeKind::YAML);
+            if (doc->format == "CSV") return Type::primitive(TypeKind::CSV);
+            if (doc->format == "String") return Type::primitive(TypeKind::String);
+            return Type::unknown();
+        }
         if (auto* unary = dynamic_cast<const UnaryExpression*>(&expr)) {
             Type operand = unary->operand ? infer_expression(*unary->operand) : Type::unknown();
-            return unary->op.kind == TokenKind::Bang ? Type::primitive(TypeKind::Boolean) : operand;
+            return (unary->op.kind == TokenKind::Bang || unary->op.kind == TokenKind::KeywordNot)
+                       ? Type::primitive(TypeKind::Boolean)
+                       : operand;
+        }
+        if (auto* conditional = dynamic_cast<const ConditionalExpression*>(&expr)) {
+            if (conditional->condition) {
+                infer_expression(*conditional->condition);
+            }
+            Type then_type = conditional->then_branch ? infer_expression(*conditional->then_branch) : Type::primitive(TypeKind::Null);
+            Type else_type = conditional->else_branch ? infer_expression(*conditional->else_branch) : Type::primitive(TypeKind::Null);
+            if (semantic_is_assignable(then_type, else_type)) {
+                return then_type;
+            }
+            if (semantic_is_assignable(else_type, then_type)) {
+                return else_type;
+            }
+            return Type::union_type({then_type, else_type});
+        }
+        if (auto* type_check = dynamic_cast<const TypeCheckExpression*>(&expr)) {
+            if (type_check->value) {
+                infer_expression(*type_check->value);
+            }
+            resolve_type_ref(type_check->target_type);
+            return Type::primitive(TypeKind::Boolean);
+        }
+        if (auto* cast = dynamic_cast<const CastExpression*>(&expr)) {
+            if (cast->value) {
+                infer_expression(*cast->value);
+            }
+            return resolve_type_ref(cast->target_type);
+        }
+        if (auto* spread = dynamic_cast<const SpreadExpression*>(&expr)) {
+            return spread->value ? infer_expression(*spread->value) : Type::unknown();
         }
         if (auto* binary = dynamic_cast<const BinaryExpression*>(&expr)) {
             Type lhs = binary->left ? infer_expression(*binary->left) : Type::unknown();
+            if (binary->op.kind == TokenKind::PipeForward) {
+                if (auto* call = dynamic_cast<const CallExpression*>(binary->right.get())) {
+                    if (call->callee) {
+                        infer_expression(*call->callee);
+                    }
+                    for (const CallArgument& argument : call->arguments) {
+                        if (argument.value) {
+                            infer_expression(*argument.value);
+                        }
+                    }
+                } else if (binary->right) {
+                    infer_expression(*binary->right);
+                }
+                return Type::any();
+            }
             Type rhs = binary->right ? infer_expression(*binary->right) : Type::unknown();
             switch (binary->op.kind) {
                 case TokenKind::EqualEqual:
@@ -1669,10 +1913,22 @@ private:
                 case TokenKind::RightAngle:
                 case TokenKind::LessEqual:
                 case TokenKind::GreaterEqual:
+                case TokenKind::KeywordIn:
+                case TokenKind::Colon:
+                case TokenKind::Probabilistic:
                 case TokenKind::AndAnd:
+                case TokenKind::KeywordAnd:
                 case TokenKind::OrOr:
+                case TokenKind::KeywordOr:
                     return Type::primitive(TypeKind::Boolean);
+                case TokenKind::NullCoalesce:
+                    return semantic_is_assignable(lhs, rhs) ? lhs : Type::union_type({lhs, rhs});
                 case TokenKind::Plus:
+                    if (lhs.kind == TypeKind::String || rhs.kind == TypeKind::String) {
+                        return Type::primitive(TypeKind::String);
+                    }
+                    return common_numeric_type(lhs, rhs);
+                case TokenKind::Slash:
                     if (lhs.kind == TypeKind::String || rhs.kind == TypeKind::String) {
                         return Type::primitive(TypeKind::String);
                     }
@@ -1729,6 +1985,22 @@ private:
                                         type_to_string(object_type));
                 }
             } else if (assignment->target) {
+                if (auto* list = dynamic_cast<ListExpression*>(assignment->target.get())) {
+                    for (const auto& target_item : list->elements) {
+                        if (target_item) {
+                            infer_expression(*target_item);
+                        }
+                    }
+                    return value;
+                }
+                if (auto* map = dynamic_cast<MapExpression*>(assignment->target.get())) {
+                    for (const MapEntry& entry : map->entries) {
+                        if (entry.value) {
+                            infer_expression(*entry.value);
+                        }
+                    }
+                    return value;
+                }
                 infer_expression(*assignment->target);
             }
             return value;
@@ -1784,11 +2056,24 @@ private:
             std::vector<Type> elements;
             elements.reserve(list->elements.size());
             for (const auto& item : list->elements) {
+                if (auto* spread = dynamic_cast<const SpreadExpression*>(item.get())) {
+                    Type spread_type = spread->value ? infer_expression(*spread->value) : Type::unknown();
+                    if (spread_type.kind == TypeKind::Tuple) {
+                        elements.insert(elements.end(), spread_type.arguments.begin(), spread_type.arguments.end());
+                    } else if ((spread_type.kind == TypeKind::List || spread_type.kind == TypeKind::Set) &&
+                               !spread_type.arguments.empty()) {
+                        elements.push_back(spread_type.arguments.front());
+                    } else {
+                        elements.push_back(Type::any());
+                    }
+                    continue;
+                }
                 elements.push_back(infer_expression(*item));
             }
             return Type::tuple(std::move(elements));
         }
         if (auto* map = dynamic_cast<const MapExpression*>(&expr)) {
+            Type key = Type::primitive(TypeKind::String);
             Type value = Type::any();
             if (map->generator_iterable) {
                 Type iterable = infer_expression(*map->generator_iterable);
@@ -1797,7 +2082,7 @@ private:
                 if (!map->entries.empty()) {
                     const MapEntry& entry = map->entries.front();
                     if (entry.key) {
-                        infer_expression(*entry.key);
+                        key = infer_expression(*entry.key);
                     }
                     if (entry.value) {
                         value = infer_expression(*entry.value);
@@ -1807,17 +2092,37 @@ private:
                     infer_expression(*map->generator_filter);
                 }
                 result_.symbols.pop_scope();
-                return Type::map(Type::primitive(TypeKind::String), value);
+                return Type::map(key, value);
             }
+            std::vector<Type> key_types;
+            std::vector<Type> value_types;
             for (const MapEntry& entry : map->entries) {
+                if (auto* spread = dynamic_cast<const SpreadExpression*>(entry.key.get());
+                    spread != nullptr && entry.value == nullptr) {
+                    Type spread_type = spread->value ? infer_expression(*spread->value) : Type::unknown();
+                    if (spread_type.kind == TypeKind::Map && spread_type.arguments.size() >= 2) {
+                        key_types.push_back(spread_type.arguments[0]);
+                        value_types.push_back(spread_type.arguments[1]);
+                    } else {
+                        key_types.push_back(Type::primitive(TypeKind::String));
+                        value_types.push_back(Type::any());
+                    }
+                    continue;
+                }
                 if (entry.key) {
-                    infer_expression(*entry.key);
+                    key_types.push_back(infer_expression(*entry.key));
                 }
                 if (entry.value) {
-                    value = infer_expression(*entry.value);
+                    value_types.push_back(infer_expression(*entry.value));
                 }
             }
-            return Type::map(Type::primitive(TypeKind::String), value);
+            if (!key_types.empty()) {
+                key = merge_literal_types(key_types);
+            }
+            if (!value_types.empty()) {
+                value = merge_literal_types(value_types);
+            }
+            return Type::map(key, value);
         }
         if (auto* set = dynamic_cast<const SetExpression*>(&expr)) {
             Type element = Type::any();
@@ -1834,8 +2139,13 @@ private:
                 result_.symbols.pop_scope();
                 return Type::set(element);
             }
+            std::vector<Type> elements;
+            elements.reserve(set->elements.size());
             for (const auto& item : set->elements) {
-                element = infer_expression(*item);
+                elements.push_back(infer_expression(*item));
+            }
+            if (!elements.empty()) {
+                element = merge_literal_types(elements);
             }
             return Type::set(element);
         }
@@ -1921,6 +2231,48 @@ private:
 
     Type infer_call(const CallExpression& call) {
         std::string callee = callable_target_name(call.callee.get());
+        if (callee == "typeof") {
+            if (call.implicit) {
+                diagnostic(call, "Function `typeof` must use `()` unless it is marked @escaping");
+            }
+            if (call.arguments.size() != 1) {
+                diagnostic(call, "typeof expects exactly 1 argument");
+                return Type::primitive(TypeKind::String);
+            }
+            const Expression* value = call.arguments.front().value.get();
+            if (auto* ident = dynamic_cast<const IdentifierExpression*>(value)) {
+                if (result_.source_modules.contains(ident->name)) {
+                    return Type::primitive(TypeKind::String);
+                }
+                if (const Symbol* symbol = result_.symbols.resolve(ident->name);
+                    symbol != nullptr &&
+                    (symbol->kind == SymbolKind::Function ||
+                     symbol->kind == SymbolKind::Namespace ||
+                     symbol->kind == SymbolKind::Struct ||
+                     symbol->kind == SymbolKind::Interface ||
+                     !symbol->callable_target.empty())) {
+                    return Type::primitive(TypeKind::String);
+                }
+            }
+            if (auto* member = dynamic_cast<const MemberExpression*>(value)) {
+                const std::string name = dotted_name(member);
+                if (io_callable_target(name).has_value()) {
+                    return Type::primitive(TypeKind::String);
+                }
+                if (const Symbol* symbol = result_.symbols.resolve_global(name);
+                    symbol != nullptr &&
+                    (symbol->kind == SymbolKind::Function ||
+                     symbol->kind == SymbolKind::Namespace ||
+                     symbol->kind == SymbolKind::Struct ||
+                     symbol->kind == SymbolKind::Interface)) {
+                    return Type::primitive(TypeKind::String);
+                }
+            }
+            if (value != nullptr) {
+                infer_expression(*value);
+            }
+            return Type::primitive(TypeKind::String);
+        }
         for (const auto& arg : call.arguments) {
             if (arg.value) {
                 infer_expression(*arg.value);

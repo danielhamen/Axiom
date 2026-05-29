@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 #include <sstream>
 #include <utility>
 
@@ -9,18 +10,25 @@ namespace axiom {
 
 namespace {
 
+constexpr char kInterpolationStart = '\x1E';
+constexpr char kInterpolationEnd = '\x1F';
+
 enum class Precedence : int {
     None = 0,
     Assignment = 1,
-    LogicalOr = 2,
-    LogicalAnd = 3,
-    Equality = 4,
-    Comparison = 5,
-    Range = 6,
-    Term = 7,
-    Factor = 8,
-    Prefix = 9,
-    Postfix = 10,
+    Conditional = 2,
+    Probabilistic = 3,
+    NullCoalesce = 4,
+    LogicalOr = 5,
+    LogicalAnd = 6,
+    Equality = 7,
+    Comparison = 8,
+    Pipeline = 9,
+    Range = 10,
+    Term = 11,
+    Factor = 12,
+    Prefix = 13,
+    Postfix = 14,
 };
 
 int precedence(TokenKind kind) {
@@ -32,9 +40,15 @@ int precedence(TokenKind kind) {
         case TokenKind::SlashEqual:
         case TokenKind::PercentEqual:
             return static_cast<int>(Precedence::Assignment);
+        case TokenKind::Probabilistic:
+            return static_cast<int>(Precedence::Probabilistic);
+        case TokenKind::NullCoalesce:
+            return static_cast<int>(Precedence::NullCoalesce);
         case TokenKind::OrOr:
+        case TokenKind::KeywordOr:
             return static_cast<int>(Precedence::LogicalOr);
         case TokenKind::AndAnd:
+        case TokenKind::KeywordAnd:
             return static_cast<int>(Precedence::LogicalAnd);
         case TokenKind::EqualEqual:
         case TokenKind::BangEqual:
@@ -43,7 +57,13 @@ int precedence(TokenKind kind) {
         case TokenKind::RightAngle:
         case TokenKind::LessEqual:
         case TokenKind::GreaterEqual:
+        case TokenKind::KeywordIn:
+        case TokenKind::Colon:
+        case TokenKind::KeywordIs:
+        case TokenKind::KeywordAs:
             return static_cast<int>(Precedence::Comparison);
+        case TokenKind::PipeForward:
+            return static_cast<int>(Precedence::Pipeline);
         case TokenKind::Range:
         case TokenKind::InclusiveRange:
             return static_cast<int>(Precedence::Range);
@@ -83,6 +103,7 @@ bool starts_implicit_call_argument(TokenKind kind) {
            kind == TokenKind::Char ||
            kind == TokenKind::KeywordTrue ||
            kind == TokenKind::KeywordFalse ||
+           kind == TokenKind::KeywordNot ||
            kind == TokenKind::KeywordNull ||
            kind == TokenKind::LeftParen ||
            kind == TokenKind::LeftBracket ||
@@ -101,6 +122,14 @@ std::string to_lower_ascii(std::string value) {
         return static_cast<char>(std::tolower(ch));
     });
     return value;
+}
+
+bool is_identifier_start_char(char ch) {
+    return std::isalpha(static_cast<unsigned char>(ch)) || ch == '_';
+}
+
+bool is_identifier_part_char(char ch) {
+    return std::isalnum(static_cast<unsigned char>(ch)) || ch == '_';
 }
 
 std::string trim_ascii(const std::string& value) {
@@ -305,6 +334,11 @@ private:
                 case TokenKind::KeywordWhile:
                 case TokenKind::KeywordIf:
                 case TokenKind::KeywordElif:
+                case TokenKind::KeywordAnd:
+                case TokenKind::KeywordOr:
+                case TokenKind::KeywordNot:
+                case TokenKind::KeywordIs:
+                case TokenKind::KeywordAs:
                     return;
                 default:
                     advance();
@@ -559,6 +593,8 @@ private:
             ns->decorators = std::move(decorators);
         } else if (auto* var = dynamic_cast<VariableDeclaration*>(&statement)) {
             var->decorators = std::move(decorators);
+        } else if (auto* destructuring = dynamic_cast<DestructuringDeclaration*>(&statement)) {
+            destructuring->decorators = std::move(decorators);
         } else if (auto* fn = dynamic_cast<FunctionDeclaration*>(&statement)) {
             fn->decorators = std::move(decorators);
         } else if (auto* st = dynamic_cast<StructDeclaration*>(&statement)) {
@@ -580,6 +616,8 @@ private:
             ns->documentation = std::move(documentation);
         } else if (auto* var = dynamic_cast<VariableDeclaration*>(&statement)) {
             var->documentation = std::move(documentation);
+        } else if (auto* destructuring = dynamic_cast<DestructuringDeclaration*>(&statement)) {
+            destructuring->documentation = std::move(documentation);
         } else if (auto* fn = dynamic_cast<FunctionDeclaration*>(&statement)) {
             fn->documentation = std::move(documentation);
         } else if (auto* st = dynamic_cast<StructDeclaration*>(&statement)) {
@@ -650,7 +688,7 @@ private:
 
     std::unique_ptr<Expression> parse_match_case_condition() {
         const Token case_token = previous();
-        std::unique_ptr<Expression> first = parse_expression();
+        std::unique_ptr<Expression> first = parse_expression(static_cast<int>(Precedence::Assignment), true);
         if (auto* range = dynamic_cast<BinaryExpression*>(first.get());
             range != nullptr &&
             (range->op.kind == TokenKind::Range || range->op.kind == TokenKind::InclusiveRange)) {
@@ -682,7 +720,7 @@ private:
         }
         if (match(TokenKind::Range) || match(TokenKind::InclusiveRange)) {
             const Token op = previous();
-            std::unique_ptr<Expression> end = parse_expression();
+            std::unique_ptr<Expression> end = parse_expression(static_cast<int>(Precedence::Assignment), true);
             std::unique_ptr<Expression> left_cmp =
                 binary_expr(identifier_expr(active_match_temp_, case_token),
                             TokenKind::GreaterEqual, ">=",
@@ -886,6 +924,18 @@ private:
     }
 
     std::unique_ptr<Statement> parse_variable_declaration(const Token& start, bool immutable) {
+        if (check(TokenKind::LeftBracket) || check(TokenKind::LeftBrace)) {
+            auto node = std::make_unique<DestructuringDeclaration>();
+            node->immutable = immutable;
+            node->range.start = start.range.start;
+            node->pattern = parse_binding_pattern();
+            consume(TokenKind::Equal, "Expected '=' after destructuring pattern");
+            node->initializer = parse_expression();
+            node->range.end = previous().range.end;
+            finish_statement();
+            return node;
+        }
+
         auto node = std::make_unique<VariableDeclaration>();
         node->immutable = immutable;
         node->range.start = start.range.start;
@@ -902,8 +952,138 @@ private:
         return node;
     }
 
+    BindingPattern parse_binding_pattern() {
+        if (match(TokenKind::LeftBracket)) {
+            Token start = previous();
+            BindingPattern pattern;
+            pattern.kind = BindingPatternKind::List;
+            pattern.range.start = start.range.start;
+            skip_boundaries();
+            if (!check(TokenKind::RightBracket)) {
+                do {
+                    BindingPatternEntry entry;
+                    entry.range.start = current().range.start;
+                    if (match(TokenKind::InclusiveRange)) {
+                        entry.rest = true;
+                    }
+                    entry.pattern = std::make_unique<BindingPattern>(parse_binding_pattern());
+                    if (match(TokenKind::Equal)) {
+                        entry.default_value = parse_expression();
+                    }
+                    entry.range.end = entry.default_value ? entry.default_value->range.end : entry.pattern->range.end;
+                    pattern.entries.push_back(std::move(entry));
+                    skip_boundaries();
+                } while (match(TokenKind::Comma) && (skip_boundaries(), true));
+            }
+            consume(TokenKind::RightBracket, "Expected ']' after destructuring pattern");
+            pattern.range.end = previous().range.end;
+            return pattern;
+        }
+
+        if (match(TokenKind::LeftBrace)) {
+            Token start = previous();
+            BindingPattern pattern;
+            pattern.kind = BindingPatternKind::Map;
+            pattern.range.start = start.range.start;
+            skip_boundaries();
+            if (!check(TokenKind::RightBrace)) {
+                do {
+                    BindingPatternEntry entry;
+                    entry.range.start = current().range.start;
+                    if (match(TokenKind::InclusiveRange)) {
+                        entry.rest = true;
+                        entry.pattern = std::make_unique<BindingPattern>(parse_binding_pattern());
+                    } else {
+                        Token key = consume(TokenKind::Identifier, "Expected field name in destructuring pattern");
+                        entry.key = key.lexeme;
+                        if (match(TokenKind::Colon)) {
+                            entry.pattern = std::make_unique<BindingPattern>(parse_binding_pattern());
+                        } else {
+                            BindingPattern child;
+                            child.kind = BindingPatternKind::Identifier;
+                            child.name = key.lexeme;
+                            child.range = key.range;
+                            entry.pattern = std::make_unique<BindingPattern>(std::move(child));
+                        }
+                    }
+                    if (match(TokenKind::Equal)) {
+                        entry.default_value = parse_expression();
+                    }
+                    entry.range.end = entry.default_value ? entry.default_value->range.end : entry.pattern->range.end;
+                    pattern.entries.push_back(std::move(entry));
+                    skip_boundaries();
+                } while (match(TokenKind::Comma) && (skip_boundaries(), true));
+            }
+            consume(TokenKind::RightBrace, "Expected '}' after destructuring pattern");
+            pattern.range.end = previous().range.end;
+            return pattern;
+        }
+
+        Token name = consume(TokenKind::Identifier, "Expected binding name in destructuring pattern");
+        BindingPattern pattern;
+        pattern.kind = BindingPatternKind::Identifier;
+        pattern.name = name.lexeme;
+        pattern.range = name.range;
+        return pattern;
+    }
+
     std::unique_ptr<Statement> parse_function_declaration(const Token& start) {
         return parse_function_after_keyword(start);
+    }
+
+    bool is_function_name_token(TokenKind kind) const {
+        switch (kind) {
+            case TokenKind::Identifier:
+            case TokenKind::KeywordAnd:
+            case TokenKind::KeywordOr:
+            case TokenKind::KeywordNot:
+            case TokenKind::KeywordIs:
+            case TokenKind::KeywordAs:
+            case TokenKind::EqualEqual:
+            case TokenKind::BangEqual:
+            case TokenKind::LeftAngle:
+            case TokenKind::RightAngle:
+            case TokenKind::LessEqual:
+            case TokenKind::GreaterEqual:
+            case TokenKind::Plus:
+            case TokenKind::Minus:
+            case TokenKind::Star:
+            case TokenKind::Slash:
+            case TokenKind::Percent:
+            case TokenKind::KeywordIn:
+            case TokenKind::Colon:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    bool is_contextual_name_token(TokenKind kind) const {
+        switch (kind) {
+            case TokenKind::Identifier:
+            case TokenKind::KeywordAnd:
+            case TokenKind::KeywordOr:
+            case TokenKind::KeywordNot:
+            case TokenKind::KeywordIs:
+            case TokenKind::KeywordAs:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    Token consume_function_name() {
+        if (is_function_name_token(current().kind)) {
+            return advance();
+        }
+        return consume(TokenKind::Identifier, "Expected function name");
+    }
+
+    Token consume_contextual_name(const std::string& message) {
+        if (is_contextual_name_token(current().kind)) {
+            return advance();
+        }
+        return consume(TokenKind::Identifier, message);
     }
 
     Parameter parse_parameter(bool keyword_only = false) {
@@ -1036,7 +1216,7 @@ private:
     std::unique_ptr<FunctionDeclaration> parse_function_after_keyword(const Token& start) {
         auto node = std::make_unique<FunctionDeclaration>();
         node->range.start = start.range.start;
-        Token name = consume(TokenKind::Identifier, "Expected function name");
+        Token name = consume_function_name();
         node->name = name.lexeme;
         consume(TokenKind::LeftParen, "Expected '(' after function name");
         bool keyword_only = false;
@@ -1052,6 +1232,12 @@ private:
         consume(TokenKind::RightParen, "Expected ')' after function parameters");
         if (match(TokenKind::Arrow) || match(TokenKind::Colon)) {
             node->return_type = parse_type();
+        }
+        if (match(TokenKind::InclusiveRange)) {
+            node->lowered_body = true;
+            node->range.end = previous().range.end;
+            finish_statement();
+            return node;
         }
         node->body = parse_block_statement();
         node->range.end = node->body ? node->body->range.end : previous().range.end;
@@ -1070,7 +1256,7 @@ private:
             auto method = std::make_unique<InterfaceMethod>();
             method->range.start = current().range.start;
             match(TokenKind::KeywordFn);
-            Token method_name = consume(TokenKind::Identifier, "Expected interface method name");
+        Token method_name = consume_function_name();
             method->name = method_name.lexeme;
             consume(TokenKind::LeftParen, "Expected '(' after interface method name");
             if (!check(TokenKind::RightParen)) {
@@ -1129,7 +1315,9 @@ private:
         consume(TokenKind::LeftParen, "Expected '(' after for");
         Token binding = consume(TokenKind::Identifier, "Expected for-loop binding name");
         node->binding = binding.lexeme;
-        consume(TokenKind::KeywordIn, "Expected 'in' after for-loop binding");
+        if (!match(TokenKind::KeywordIn) && !match(TokenKind::Colon)) {
+            consume(TokenKind::KeywordIn, "Expected 'in' or ':' after for-loop binding");
+        }
         node->iterable = parse_expression();
         consume(TokenKind::RightParen, "Expected ')' after for-loop iterable");
         node->body = parse_block_statement();
@@ -1467,10 +1655,14 @@ private:
         return union_type;
     }
 
-    std::unique_ptr<Expression> parse_expression(int min_precedence = static_cast<int>(Precedence::Assignment)) {
+    std::unique_ptr<Expression> parse_expression(int min_precedence = static_cast<int>(Precedence::Assignment),
+                                                 bool stop_at_colon = false) {
         auto left = parse_prefix_expression();
 
         while (true) {
+            if (stop_at_colon && check(TokenKind::Colon)) {
+                break;
+            }
             if (match(TokenKind::LeftParen)) {
                 left = finish_call_expression(std::move(left));
                 continue;
@@ -1488,12 +1680,46 @@ private:
                 continue;
             }
 
+            if (check(TokenKind::Question) && static_cast<int>(Precedence::Conditional) >= min_precedence) {
+                Token question = advance();
+                auto then_branch = parse_expression(static_cast<int>(Precedence::Comparison) + 1);
+                consume(TokenKind::Colon, "Expected ':' in conditional expression");
+                auto else_branch = parse_expression(static_cast<int>(Precedence::Conditional));
+                auto conditional = std::make_unique<ConditionalExpression>();
+                conditional->condition = std::move(left);
+                conditional->then_branch = std::move(then_branch);
+                conditional->else_branch = std::move(else_branch);
+                conditional->range.start = conditional->condition->range.start;
+                conditional->range.end = conditional->else_branch ? conditional->else_branch->range.end : question.range.end;
+                left = std::move(conditional);
+                continue;
+            }
+
             const int op_precedence = precedence(current().kind);
             if (op_precedence < min_precedence || op_precedence == static_cast<int>(Precedence::None)) {
                 break;
             }
 
             Token op = advance();
+            if (op.kind == TokenKind::KeywordIs || op.kind == TokenKind::KeywordAs) {
+                TypeRef target = parse_type();
+                if (op.kind == TokenKind::KeywordIs) {
+                    auto type_check = std::make_unique<TypeCheckExpression>();
+                    type_check->value = std::move(left);
+                    type_check->target_type = std::move(target);
+                    type_check->range.start = type_check->value->range.start;
+                    type_check->range.end = type_check->target_type.range.end;
+                    left = std::move(type_check);
+                } else {
+                    auto cast = std::make_unique<CastExpression>();
+                    cast->value = std::move(left);
+                    cast->target_type = std::move(target);
+                    cast->range.start = cast->value->range.start;
+                    cast->range.end = cast->target_type.range.end;
+                    left = std::move(cast);
+                }
+                continue;
+            }
             const int next_precedence = is_assignment(op.kind) ? op_precedence : op_precedence + 1;
             auto right = parse_expression(next_precedence);
 
@@ -1557,7 +1783,15 @@ private:
     }
 
     std::unique_ptr<Expression> parse_prefix_expression() {
-        if (match(TokenKind::Bang) || match(TokenKind::Minus) || match(TokenKind::Plus)) {
+        if (match(TokenKind::InclusiveRange)) {
+            Token op = previous();
+            auto node = std::make_unique<SpreadExpression>();
+            node->range.start = op.range.start;
+            node->value = parse_expression(static_cast<int>(Precedence::Prefix));
+            node->range.end = node->value ? node->value->range.end : op.range.end;
+            return node;
+        }
+        if (match(TokenKind::Bang) || match(TokenKind::KeywordNot) || match(TokenKind::Minus) || match(TokenKind::Plus)) {
             Token op = previous();
             auto node = std::make_unique<UnaryExpression>();
             node->range.start = op.range.start;
@@ -1570,9 +1804,239 @@ private:
         return parse_primary_expression();
     }
 
+    std::vector<DocumentTemplateSegment> parse_document_template_segments(const std::string& raw,
+                                                                         const SourceRange& range) {
+        std::vector<DocumentTemplateSegment> segments;
+        std::size_t cursor = 0;
+        while (cursor < raw.size()) {
+            std::size_t open = raw.find('{', cursor);
+            if (open == std::string::npos) {
+                DocumentTemplateSegment segment;
+                segment.text = raw.substr(cursor);
+                segment.range = range;
+                segments.push_back(std::move(segment));
+                break;
+            }
+
+            if (open > cursor) {
+                DocumentTemplateSegment text_segment;
+                text_segment.text = raw.substr(cursor, open - cursor);
+                text_segment.range = range;
+                segments.push_back(std::move(text_segment));
+            }
+
+            std::size_t close = raw.find('}', open + 1);
+            if (close == std::string::npos) {
+                DocumentTemplateSegment segment;
+                segment.text = raw.substr(open);
+                segment.range = range;
+                segments.push_back(std::move(segment));
+                break;
+            }
+
+            std::string name = trim_ascii(raw.substr(open + 1, close - open - 1));
+            bool valid = !name.empty() && is_identifier_start_char(name.front());
+            for (std::size_t i = 1; valid && i < name.size(); i++) {
+                valid = is_identifier_part_char(name[i]);
+            }
+            if (!valid) {
+                DocumentTemplateSegment segment;
+                segment.text = raw.substr(open, close - open + 1);
+                segment.range = range;
+                segments.push_back(std::move(segment));
+                cursor = close + 1;
+                continue;
+            }
+
+            auto identifier = std::make_unique<IdentifierExpression>();
+            identifier->name = std::move(name);
+            identifier->range = range;
+
+            DocumentTemplateSegment segment;
+            segment.expression = std::move(identifier);
+            segment.range = range;
+            segments.push_back(std::move(segment));
+            cursor = close + 1;
+        }
+
+        if (segments.empty()) {
+            DocumentTemplateSegment empty;
+            empty.range = range;
+            segments.push_back(std::move(empty));
+        }
+        return segments;
+    }
+
+    bool has_string_interpolation(const std::string& raw) const {
+        return raw.find(kInterpolationStart) != std::string::npos;
+    }
+
+    std::unique_ptr<Expression> parse_interpolation_expression(const std::string& source,
+                                                              const SourceRange& range) {
+        TokenizeResult tokenized = tokenize(source);
+        for (TokenizeDiagnostic& diagnostic : tokenized.diagnostics) {
+            diagnostic.range = range;
+            result_.tokenize_diagnostics.push_back(std::move(diagnostic));
+        }
+
+        Parser nested(std::move(tokenized.tokens));
+        nested.generated_name_ = generated_name_;
+        nested.skip_boundaries();
+        auto expression = nested.parse_expression();
+        nested.skip_boundaries();
+        if (!nested.check(TokenKind::EndOfFile)) {
+            nested.error(nested.current(), "Expected end of string interpolation expression");
+        }
+        generated_name_ = nested.generated_name_;
+
+        for (ParseDiagnostic& diagnostic : nested.result_.parse_diagnostics) {
+            diagnostic.range = range;
+            result_.parse_diagnostics.push_back(std::move(diagnostic));
+        }
+        if (expression) {
+            expression->range = range;
+        }
+        return expression;
+    }
+
+    std::vector<DocumentTemplateSegment> parse_string_interpolation_segments(const std::string& raw,
+                                                                            const SourceRange& range) {
+        std::vector<DocumentTemplateSegment> segments;
+        std::size_t cursor = 0;
+        while (cursor < raw.size()) {
+            std::size_t open = raw.find(kInterpolationStart, cursor);
+            if (open == std::string::npos) {
+                if (cursor < raw.size()) {
+                    DocumentTemplateSegment text_segment;
+                    text_segment.text = raw.substr(cursor);
+                    text_segment.range = range;
+                    segments.push_back(std::move(text_segment));
+                }
+                break;
+            }
+
+            if (open > cursor) {
+                DocumentTemplateSegment text_segment;
+                text_segment.text = raw.substr(cursor, open - cursor);
+                text_segment.range = range;
+                segments.push_back(std::move(text_segment));
+            }
+
+            std::size_t close = raw.find(kInterpolationEnd, open + 1);
+            if (close == std::string::npos) {
+                DocumentTemplateSegment text_segment;
+                text_segment.text = raw.substr(open);
+                text_segment.range = range;
+                segments.push_back(std::move(text_segment));
+                break;
+            }
+
+            DocumentTemplateSegment expression_segment;
+            expression_segment.expression = parse_interpolation_expression(raw.substr(open + 1, close - open - 1), range);
+            expression_segment.range = range;
+            segments.push_back(std::move(expression_segment));
+            cursor = close + 1;
+        }
+
+        if (segments.empty()) {
+            DocumentTemplateSegment empty;
+            empty.range = range;
+            segments.push_back(std::move(empty));
+        }
+        return segments;
+    }
+
+    std::unique_ptr<Expression> parse_string_literal_expression(const Token& literal) {
+        if (!has_string_interpolation(literal.lexeme)) {
+            auto node = std::make_unique<LiteralExpression>();
+            node->token = literal;
+            node->range = literal.range;
+            return node;
+        }
+
+        auto node = std::make_unique<DocumentExpression>();
+        node->format = "String";
+        node->segments = parse_string_interpolation_segments(literal.lexeme, literal.range);
+        node->range = literal.range;
+        return node;
+    }
+
+    std::string collect_raw_document_tail() {
+        std::string raw;
+        while (!is_statement_boundary(current().kind)) {
+            raw += current().lexeme;
+            advance();
+        }
+        return raw;
+    }
+
+    std::unique_ptr<Expression> parse_document_expression() {
+        Token start = advance();
+        auto node = std::make_unique<DocumentExpression>();
+        node->range.start = start.range.start;
+        std::string lowered = to_lower_ascii(start.lexeme);
+        std::transform(lowered.begin(), lowered.end(), std::back_inserter(node->format), [](unsigned char ch) {
+            return static_cast<char>(std::toupper(ch));
+        });
+
+        if (lowered == "json" && match(TokenKind::LeftBrace)) {
+            node->value = parse_map_expression(previous());
+            node->range.end = node->value ? node->value->range.end : previous().range.end;
+            return node;
+        }
+        if (lowered == "json" && match(TokenKind::LeftBracket)) {
+            node->value = parse_list_expression(previous());
+            node->range.end = node->value ? node->value->range.end : previous().range.end;
+            return node;
+        }
+
+        if (match(TokenKind::String)) {
+            Token literal = previous();
+            node->segments = parse_document_template_segments(literal.lexeme, literal.range);
+            node->range.end = literal.range.end;
+            return node;
+        }
+
+        if (lowered == "xml" && check(TokenKind::LeftAngle)) {
+            SourceRange raw_range = current().range;
+            const std::string raw = collect_raw_document_tail();
+            raw_range.end = previous().range.end;
+            node->segments = parse_document_template_segments(raw, raw_range);
+            node->range.end = raw_range.end;
+            return node;
+        }
+
+        error(current(), "Expected a document body after `" + start.lexeme +
+                         "`; use `xml <tag>{value}</tag>`, `json {...}`, `yaml \"key: {value}\"`, or `csv \"a,b\"`");
+        node->range.end = current().range.end;
+        return node;
+    }
+
+    bool looks_like_document_expression() const {
+        if (!check(TokenKind::Identifier)) {
+            return false;
+        }
+        const std::string lowered = to_lower_ascii(current().lexeme);
+        if (lowered == "xml") {
+            return peek(1).kind == TokenKind::String || peek(1).kind == TokenKind::LeftAngle;
+        }
+        if (lowered == "json") {
+            return peek(1).kind == TokenKind::LeftBrace ||
+                   peek(1).kind == TokenKind::LeftBracket ||
+                   peek(1).kind == TokenKind::String;
+        }
+        if (lowered == "yaml" || lowered == "csv") {
+            return peek(1).kind == TokenKind::String;
+        }
+        return false;
+    }
+
     std::unique_ptr<Expression> parse_primary_expression() {
         if (looks_like_function_expression()) {
             return parse_function_expression();
+        }
+        if (looks_like_document_expression()) {
+            return parse_document_expression();
         }
         if (check(TokenKind::Identifier) &&
             (to_lower_ascii(current().lexeme) == "include" || to_lower_ascii(current().lexeme) == "import") &&
@@ -1613,9 +2077,11 @@ private:
             node->range = previous().range;
             return node;
         }
+        if (match(TokenKind::String)) {
+            return parse_string_literal_expression(previous());
+        }
         if (match(TokenKind::Integer) ||
             match(TokenKind::Float) ||
-            match(TokenKind::String) ||
             match(TokenKind::Char) ||
             match(TokenKind::KeywordTrue) ||
             match(TokenKind::KeywordFalse) ||
@@ -1716,9 +2182,14 @@ private:
             do {
                 MapEntry entry;
                 entry.range.start = current().range.start;
-                entry.key = parse_expression();
-                consume(TokenKind::Colon, "Expected ':' between map key and value");
-                entry.value = parse_expression();
+                entry.key = parse_expression(static_cast<int>(Precedence::Assignment), true);
+                if (dynamic_cast<SpreadExpression*>(entry.key.get()) != nullptr &&
+                    (check(TokenKind::Comma) || check(TokenKind::RightBrace))) {
+                    entry.value = nullptr;
+                } else {
+                    consume(TokenKind::Colon, "Expected ':' between map key and value");
+                    entry.value = parse_expression();
+                }
                 entry.range.end = previous().range.end;
                 node->entries.push_back(std::move(entry));
                 skip_boundaries();
@@ -1802,7 +2273,9 @@ private:
         }
         Token name = consume(TokenKind::Identifier, "Expected generator binding name after `for`");
         binding = name.lexeme;
-        consume(TokenKind::KeywordIn, "Expected `in` after generator binding");
+        if (!match(TokenKind::KeywordIn) && !match(TokenKind::Colon)) {
+            consume(TokenKind::KeywordIn, "Expected `in` or `:` after generator binding");
+        }
         iterable = parse_expression();
         if (match(TokenKind::KeywordIf)) {
             filter = parse_expression();
@@ -1862,7 +2335,7 @@ private:
         auto node = std::make_unique<MemberExpression>();
         node->range.start = object->range.start;
         node->object = std::move(object);
-        Token member = consume(TokenKind::Identifier, "Expected member name after '.'");
+        Token member = consume_contextual_name("Expected member name after '.'");
         node->member = member.lexeme;
         node->range.end = member.range.end;
         return node;

@@ -72,6 +72,43 @@ CASES = [
         not_contains=["runtime error", "semantic error", "parse error"],
     ),
     Case(
+        name="swift_style_string_interpolation_runtime",
+        source="""
+            use <IO>
+
+            let x: String = "Hey"
+            let n: Int = 3
+            printLn("THIS WILL BE THE FINAL TEST \\(x):\\n\\n")
+            printLn("value \\(n + 4)")
+            printLn("call \\(x.toUpperCase())")
+            printLn("nested \\((n + 1) * 2)")
+            printLn("literal \\\\(x)")
+        """,
+        contains=[
+            "THIS WILL BE THE FINAL TEST Hey:",
+            "value 7",
+            "call HEY",
+            "nested 8",
+            "literal \\(x)",
+        ],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="swift_style_string_interpolation_bytecode",
+        args=["--bytecode"],
+        source="""
+            use <IO>
+
+            let x: Int = 5
+            printLn("x=\\(x)")
+        """,
+        contains=[
+            "CAST_STRING",
+            "STR_CONCAT",
+        ],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
         name="docstring_metadata",
         args=["--bytecode"],
         source="""
@@ -87,6 +124,8 @@ CASES = [
             fn sum(x: Number, y: Number) -> Number {
                 ret x + y
             }
+
+            let total = sum(1, 2)
         """,
         contains=[
             '.meta function sum doc ~"Returns the sum of two numbers."',
@@ -142,6 +181,321 @@ CASES = [
         ],
     ),
     Case(
+        name="operator_decorator_and_membership_alias_runtime",
+        source="""
+            use <IO>
+
+            struct MyCustomType {
+                @operator
+                fn ==(lhs: MyCustomType, rhs: MyCustomType): Bool {
+                    ret true
+                }
+            }
+
+            let left = MyCustomType()
+            let right = MyCustomType()
+            IO.Out.printLn(left == right)
+
+            let values = [1, 2, 3]
+            IO.Out.printLn(2 : values)
+            IO.Out.printLn(4 in values)
+
+            let total = 0
+            for (value : values) {
+                total += value
+            }
+            IO.Out.printLn(total)
+
+            let doubled = [value * 2 for value : values]
+            IO.Out.printLn(doubled.get(2))
+        """,
+        contains=["true", "false", "6"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="typeof_modules_functions_and_values_runtime",
+        source="""
+            use <IO>
+            use <Random>
+
+            fn quadroot(x: Number): Number {
+                ret x
+            }
+
+            print(typeof(Random))
+            printLn("")
+            printLn(typeof(quadroot))
+            printLn(typeof(printLn))
+            printLn(typeof(12))
+        """,
+        contains=["Module", "Fn", "Integer"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="probabilistic_operator_runtime",
+        source="""
+            use <IO>
+
+            1 ?> printLn("Always")
+            0 ?> printLn("Never")
+
+            let ran = 1 ?> printLn("Also")
+            printLn(ran)
+        """,
+        contains=["Always", "Also", "true"],
+        not_contains=["Never", "runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="probabilistic_operator_bytecode",
+        args=["--bytecode"],
+        source="""
+            use <IO>
+
+            0.5 ?> printLn("Maybe")
+        """,
+        contains=["RAND_RANDOM", "LT", "JMP_IF_NOT", "PRINTLN"],
+        not_contains=["semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="os_path_module_runtime",
+        source="""
+            use <IO>
+            use <OS>
+            use <Path>
+
+            let path = "lib" / "myfolder" / "test.py"
+            printLn(path)
+            printLn(Path.basename(path))
+            printLn(Path.dirname(path))
+            printLn(Path.extension(path))
+            printLn(typeof(OS.platform()))
+            printLn(OS.exists(path))
+            printLn(OS.isDir("."))
+            let entries = OS.listdir(".")
+            printLn(typeof(entries))
+        """,
+        contains=[
+            "lib/myfolder/test.py",
+            "test.py",
+            "lib/myfolder",
+            ".py",
+            "String",
+            "List",
+            "false",
+            "true",
+        ],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error", "verify warning"],
+    ),
+    Case(
+        name="native_document_literals_runtime",
+        source="""
+            use <IO>
+            use <List>
+            use <XML>
+            use <JSON>
+            use <YAML>
+            use <CSV>
+
+            let name = "Axiom"
+
+            imm doc: XML = xml <test>{name}</test>
+            IO.Out.printLn(doc.text("test"))
+            let matches = doc.getElementsByTagName("test")
+            IO.Out.printLn(matches.length)
+            let changed = doc.setText("test", "Done")
+            IO.Out.printLn(changed.text("test"))
+
+            imm data: JSON = json {"name": name}
+            IO.Out.printLn(data.get("name"))
+            let updated = data.set("lang", "Axiom")
+            IO.Out.printLn(updated.get("lang"))
+            IO.Out.printLn(updated.toJson())
+
+            imm config: YAML = yaml "name: {name}"
+            IO.Out.printLn(config.get("name"))
+            let config2 = config.set("mode", "dev")
+            IO.Out.printLn(config2.get("mode"))
+
+            imm table: CSV = csv "name,score\\n{name},10"
+            IO.Out.printLn(table.cell(1, 0))
+            let table2 = table.setCell(1, 1, "11")
+            IO.Out.printLn(table2.cell(1, 1))
+        """,
+        contains=["Axiom", "1", "Done", '"lang":"Axiom"', "dev", "11"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error", "verify warning"],
+    ),
+    Case(
+        name="multiline_xml_literals_runtime",
+        source="""
+            use <IO>
+            use <String>
+            use <XML>
+
+            fn page(title: String): XML {
+                ret xml <body>
+                    <head>{title}</head>
+                    <content>
+                        Loaded
+                    </content>
+                </body>
+            }
+
+            let doc = page("Axiom")
+            IO.Out.printLn(doc.text("head"))
+            IO.Out.printLn(doc.text("content").trim())
+
+            let wrapped = xml (
+                <body>
+                    <content>Wrapped</content>
+                </body>
+            )
+            IO.Out.printLn(wrapped.text("content"))
+
+            let grouped = (xml <body>
+                <content>Grouped</content>
+            </body>)
+            IO.Out.printLn(grouped.text("content"))
+        """,
+        contains=["Axiom", "Loaded", "Wrapped", "Grouped"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error", "verify warning"],
+    ),
+    Case(
+        name="syntax_type_system_feature_pass_runtime",
+        source="""
+            use <IO>
+            use <List>
+            use <Map>
+
+            fn double(x: Int): Int {
+                ret x * 2
+            }
+
+            fn add(x: Int, y: Int): Int {
+                ret x + y
+            }
+
+            let big = 1_000
+            let hex = 0x10
+            let binary = 0b1010
+            let octal = 0o7
+            IO.Out.printLn(big + hex + binary + octal)
+
+            let logic = not false and true or false
+            IO.Out.printLn(logic)
+
+            let maybe = null
+            let fallback = maybe ?? "fallback"
+            IO.Out.printLn(fallback)
+
+            let score = 9
+            let category = score > 5 ? "high" : "low"
+            IO.Out.printLn(category)
+            IO.Out.printLn(score is Int)
+            IO.Out.printLn(score as Float)
+
+            let piped = 5 |> double
+            IO.Out.printLn(piped)
+            let pipedCall = 5 |> add(7)
+            IO.Out.printLn(pipedCall)
+
+            let values = [1, 2, 3, 4]
+            let [first, second, ...rest] = values
+            IO.Out.printLn(first)
+            IO.Out.printLn(second)
+            IO.Out.printLn(rest.length)
+
+            let [withDefault = 42] = [null]
+            IO.Out.printLn(withDefault)
+
+            let table = map {"name": "Ada", "age": 36}
+            let {name, age: years} = table
+            IO.Out.printLn(name)
+            IO.Out.printLn(years)
+
+            let nested = [map {"x": 8}]
+            let [{x}] = nested
+            IO.Out.printLn(x)
+
+            let a = 0
+            let b = 0
+            [a, b] = [11, 12]
+            IO.Out.printLn(a + b)
+
+            let expanded = [0, ...values, 5]
+            IO.Out.printLn(expanded.length)
+            let merged = map {...table, "city": "NYC"}
+            IO.Out.printLn(merged.get("city"))
+        """,
+        contains=[
+            "1033",
+            "true",
+            "fallback",
+            "high",
+            "9.000000",
+            "10",
+            "12",
+            "3",
+            "42",
+            "Ada",
+            "36",
+            "8",
+            "23",
+            "6",
+            "NYC",
+        ],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error", "verify warning"],
+    ),
+    Case(
+        name="time_module_runtime",
+        source="""
+            use <IO>
+            use <Time>
+
+            printLn(typeof(Time.now()))
+            printLn(Time.elapsed(1.0, 3.5))
+        """,
+        contains=["Float", "2.500000"],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error", "verify warning"],
+    ),
+    Case(
+        name="lowered_ellipsis_stdlib_bytecode",
+        args=["--bytecode"],
+        source="""
+            use <OS>
+            use <Path>
+            use <Time>
+
+            let now = Time.now()
+            Time.sleep(0)
+            let cwd = OS.cwd()
+            let base = Path.basename("lib/file.ax")
+        """,
+        contains=["TIME_NOW", "SLEEP", "OS_CWD", "PATH_BASENAME"],
+        not_contains=[
+            "NAMESPACE_CALL",
+            "CALL Time_now",
+            "CALL OS_cwd",
+            "CALL Path_basename",
+            "semantic error",
+            "parse error",
+            "verify error",
+            "emit error",
+        ],
+    ),
+    Case(
+        name="invalid_lower_body_diagnostic",
+        args=["--check"],
+        source="""
+            @lower
+            fn bad(): Int {
+                ret bytecode("TIME_NOW")
+            }
+        """,
+        exit_code=1,
+        contains=["verify error AXV1503: @lower functions must use `...` instead of a bytecode wrapper body"],
+        not_contains=["parse error", "semantic error", "emit error"],
+    ),
+    Case(
         name="omit_dir_decorator",
         args=["--bytecode"],
         source="""
@@ -176,6 +530,8 @@ CASES = [
                 let scopeInfo = dir()
                 let toolInfo = dir(Tool(value=1))
             }
+
+            main()
         """,
         contains=[
             '~"visible"',
@@ -218,6 +574,20 @@ CASES = [
         """,
         exit_code=1,
         contains=["semantic error: Cannot assign Boolean to Integer | String"],
+    ),
+    Case(
+        name="collection_generic_rejection_diagnostic",
+        args=["--check"],
+        source="""
+            let numbers: Set<Int> = set {"bad", 1}
+            let table: Map<String, Int> = map {"ok": 1, "bad": "two"}
+        """,
+        exit_code=1,
+        contains=[
+            "semantic error: Cannot assign Set<String | Integer> to Set<Integer>",
+            "semantic error: Cannot assign Map<String, Integer | String> to Map<String, Integer>",
+        ],
+        not_contains=["parse error", "verify error", "emit error"],
     ),
     Case(
         name="stdlib_surface_check",
@@ -460,6 +830,43 @@ CASES = [
         """,
         contains=["4", "8", "32", "5"],
         not_contains=["runtime error", "semantic error", "parse error"],
+    ),
+    Case(
+        name="types_interop_runtime",
+        source="""
+            use <IO>
+            use <Types>
+
+            struct Point extends Object {
+                x: Int
+                y: Int
+            }
+
+            let point = Point(2, 3)
+            printLn(point.toString())
+            printLn(point.toList().length)
+            printLn(point.toMap().get("type"))
+            printLn(Types.toString([1, 2]))
+            printLn(Types.toList(set {1, 2}).length)
+            printLn(Types.toSet([1, 2]).has(2))
+            printLn("42".toInt())
+            printLn("3.5".toFloat())
+            printLn(true.toList().length)
+            printLn((7).toMap().get("value"))
+            printLn((vec [1, 2]).toString())
+            printLn((mat [[1, 2], [3, 4]]).toMap().get("value").toString())
+        """,
+        contains=[
+            "Point{x: 2, y: 3}",
+            "Struct",
+            "[1, 2]",
+            "true",
+            "42",
+            "3.500000",
+            "vec(1.000000, 2.000000)",
+            "[1.000000, 2.000000, 3.000000, 4.000000]",
+        ],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
     ),
     Case(
         name="inline_functions_runtime",

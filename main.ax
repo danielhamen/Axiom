@@ -4,62 +4,37 @@
 * @see Random random helper functions
 * @see IO output facade
 */
+use <Path>
 use <Random>
 use <Parity>
 use <IO>
+use <OS>
 
-struct SigmaNotation {
-    bounds: [Number, Number]
+fn fib(x: Int) {
+    guard (x < 2), x
 
-    @constructor
-    fn init(bounds: [Number, Number]) {
-        self.bounds = bounds
+    ret fib(x - 1) + fib(x - 2)
+}
+
+/**
+* Determines the root of a quadratic function
+*
+*
+*/
+fn quadroot(x: Number, y: Number, z: Number): [Number, Number] {
+    imm quad = (a: Number, b: Number, c: Number) => {
+        imm numsqrt = sqrt((pow(b, 2)) - (4 * a * c))
+        imm num = -b + numsqrt
+        imm den = 2 * a
+        ret num / den
     }
-
-    @method
-    fn eval() -> Number {
-        let sum: Number = 0
-        for (i in [self.bounds[0]...self.bounds[1]]) {
-            sum += i * 3
-        }
-
-        ret sum
-    }
+    ret [quad(x,-y,z), quad(x,y,z)]
 }
 
+print(quadroot(5,4,-3))
 
-fn f(x: Int) {
-    ret pow(x, 2)
-}
+imm x: String = "Hey"
+print(x.toUpperCase())
+print(OS.listdir("."))
 
-imm s = SigmaNotation([0, 100])
-s.eval();
-IO.Out.printLn(s)
-
-fn summation(x: Number, y: Number) {
-    ret x + y
-}
-
-let x: Matrix = mat [
-[0, 0, 0, 0],
-[0, 0, 0, 0],
-[0, 0, 0, 0],
-[0, 0, 0, 0]
-]
-
-
-for (i in [0..x.length]) {
-    x.set(i, Random.random()*100)
-}
-
-
-IO.Out.printLn(typeof([0..33]))
-
-@defer
-fn exit() {
-    IO.Out.printLn("Program Exitted")
-}
-
-imm pr = IO.Out.printLn
-imm y = "hello"
-pr(x.rref())
+print("THIS WILL BE THE FINAL TEST:\n\n")

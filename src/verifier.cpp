@@ -13,9 +13,33 @@ bool is_void_type(const TypeRef& ref) {
 }
 
 bool is_valid_assignment_target(const Expression& expression) {
-    return dynamic_cast<const IdentifierExpression*>(&expression) != nullptr ||
-           dynamic_cast<const MemberExpression*>(&expression) != nullptr ||
-           dynamic_cast<const IndexExpression*>(&expression) != nullptr;
+    if (dynamic_cast<const IdentifierExpression*>(&expression) != nullptr ||
+        dynamic_cast<const MemberExpression*>(&expression) != nullptr ||
+        dynamic_cast<const IndexExpression*>(&expression) != nullptr) {
+        return true;
+    }
+    if (auto* list = dynamic_cast<const ListExpression*>(&expression)) {
+        for (const auto& element : list->elements) {
+            const Expression* target = element.get();
+            if (auto* spread = dynamic_cast<const SpreadExpression*>(target)) {
+                target = spread->value.get();
+            }
+            if (target == nullptr || !is_valid_assignment_target(*target)) {
+                return false;
+            }
+        }
+        return !list->elements.empty();
+    }
+    return false;
+}
+
+bool has_decorator(const std::vector<Decorator>& decorators, const std::string& name) {
+    for (const Decorator& decorator : decorators) {
+        if (decorator.name == name) {
+            return true;
+        }
+    }
+    return false;
 }
 
 class Verifier {
@@ -290,12 +314,21 @@ private:
         if (fn.return_type) {
             verify_type(*fn.return_type);
         }
+        const bool lowered = has_decorator(fn.decorators, "lower");
+        if (fn.lowered_body && !lowered) {
+            diagnostic(fn, "AXV1502", "Only @lower functions may use `...` in place of a body");
+        }
+        if (lowered && !fn.lowered_body) {
+            diagnostic(fn, "AXV1503", "@lower functions must use `...` instead of a bytecode wrapper body");
+        }
 
         FunctionLabels labels;
         FunctionLabels* previous_labels = current_labels_;
         current_labels_ = &labels;
         function_depth_++;
-        verify_block(fn.body.get(), Context::Function);
+        if (!fn.lowered_body) {
+            verify_block(fn.body.get(), Context::Function);
+        }
         function_depth_--;
         current_labels_ = previous_labels;
 
@@ -305,7 +338,10 @@ private:
             }
         }
 
-        if (fn.return_type && !is_void_type(*fn.return_type) && !block_always_terminates(fn.body.get())) {
+        if (!fn.lowered_body &&
+            fn.return_type &&
+            !is_void_type(*fn.return_type) &&
+            !block_always_terminates(fn.body.get())) {
             diagnostic(fn, "AXV1501", "Function `" + fn.name + "` must return a value on every path");
         }
     }
@@ -453,6 +489,18 @@ private:
         }
         if (auto* unary = dynamic_cast<const UnaryExpression*>(expression)) {
             verify_expression(unary->operand.get());
+        } else if (auto* conditional = dynamic_cast<const ConditionalExpression*>(expression)) {
+            verify_expression(conditional->condition.get());
+            verify_expression(conditional->then_branch.get());
+            verify_expression(conditional->else_branch.get());
+        } else if (auto* type_check = dynamic_cast<const TypeCheckExpression*>(expression)) {
+            verify_expression(type_check->value.get());
+            verify_type(type_check->target_type);
+        } else if (auto* cast = dynamic_cast<const CastExpression*>(expression)) {
+            verify_expression(cast->value.get());
+            verify_type(cast->target_type);
+        } else if (auto* spread = dynamic_cast<const SpreadExpression*>(expression)) {
+            verify_expression(spread->value.get());
         } else if (auto* binary = dynamic_cast<const BinaryExpression*>(expression)) {
             verify_expression(binary->left.get());
             verify_expression(binary->right.get());

@@ -1,0 +1,27 @@
+/**
+ * YAML document literals and key-value editing helpers.
+ *
+ * @example
+ * ```axiom
+ * let name = "Axiom"
+ * imm config: YAML = yaml "name: {name}"
+ * ret config.get("name")
+ * ```
+ */
+module YAML
+
+namespace YAML {
+    @lower
+    fn parse(source: String): YAML ...
+
+    @lower
+    fn get(self: YAML, key: String): String ...
+
+    @lower
+    fn set(self: YAML, key: String, value: String): YAML ...
+
+    @lower
+    fn toString(self: YAML): String ...
+}
+
+export YAML

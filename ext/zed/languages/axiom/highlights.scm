@@ -21,6 +21,11 @@
   "extends"
   "for"
   "in"
+  "and"
+  "or"
+  "not"
+  "is"
+  "as"
   "if"
   "elif"
   "else"
@@ -51,13 +56,46 @@
   "set"
   "vec"
   "mat"
+  "xml"
+  "json"
+  "yaml"
+  "csv"
 ] @constructor
+
+[
+  "!"
+  "&&"
+  "||"
+  "and"
+  "or"
+  "not"
+  "??"
+  "?"
+  ":"
+  "?>"
+  "|>"
+  "is"
+  "as"
+  "..."
+  "=="
+  "!="
+  "<"
+  "<="
+  ">"
+  ">="
+  "+"
+  "-"
+  "*"
+  "/"
+  "%"
+] @operator
 
 (boolean) @boolean
 
 (null) @constant.builtin
 
 (string) @string
+(xml_template) @string.special
 (integer) @number
 (float) @number
 
@@ -81,6 +119,7 @@
     "lower"
     "method"
     "noinline"
+    "operator"
     "omitDir"
     "property"
     "staticmethod")
@@ -101,7 +140,7 @@
   name: (identifier) @type.definition
   (#set! "priority" 120))
 
-(type
+(type_atom
   name: (qualified_identifier) @type
   (#set! "priority" 115))
 
@@ -113,11 +152,19 @@
   name: (identifier) @function.definition
   (#set! "priority" 120))
 
+(function_declaration
+  name: (operator_name) @function.definition
+  (#set! "priority" 120))
+
 (function_expression
   "=>" @operator)
 
 (interface_method
   name: (identifier) @function.method
+  (#set! "priority" 120))
+
+(interface_method
+  name: (operator_name) @function.method
   (#set! "priority" 120))
 
 (struct_declaration
@@ -140,6 +187,14 @@
   name: (identifier) @variable.definition
   (#set! "priority" 120))
 
+(binding_pattern_entry
+  (identifier) @variable.definition
+  (#set! "priority" 120))
+
+(map_binding_entry
+  key: (identifier) @variable.definition
+  (#set! "priority" 120))
+
 (parameter
   name: (identifier) @variable.parameter
   (#set! "priority" 120))
@@ -152,16 +207,7 @@
   function: (identifier) @function.call
   (#set! "priority" 115))
 
-(implicit_call_expression
-  function: (identifier) @function.call
-  (#set! "priority" 115))
-
 (call_expression
-  function: (member_expression
-    property: (identifier) @function.method.call)
-  (#set! "priority" 125))
-
-(implicit_call_expression
   function: (member_expression
     property: (identifier) @function.method.call)
   (#set! "priority" 125))
@@ -171,6 +217,10 @@
 
 (member_expression
   property: (identifier) @property
+  (#set! "priority" 110))
+
+(member_expression
+  property: ["and" "or" "not" "is" "as"] @property
   (#set! "priority" 110))
 
 (label_statement
@@ -205,6 +255,8 @@
   "::"
   "->"
   "=>"
+  "?>"
+  "in"
 ] @operator
 
 [

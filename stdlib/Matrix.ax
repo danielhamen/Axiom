@@ -7,19 +7,13 @@ module Matrix
 
 namespace Matrix {
     @lower
-    fn rows(self: Matrix): Int {
-        ret bytecode("MAT_ROWS", self)
-    }
+    fn rows(self: Matrix): Int ...
 
     @lower
-    fn cols(self: Matrix): Int {
-        ret bytecode("MAT_COLS", self)
-    }
+    fn cols(self: Matrix): Int ...
 
     @lower
-    fn get(self: Matrix, index: Int): Float {
-        ret bytecode("MAT_GET", self, index)
-    }
+    fn get(self: Matrix, index: Int): Float ...
 
     fn set(self: Matrix, index: Int, value: Number): Matrix {
         let out = self
@@ -28,54 +22,34 @@ namespace Matrix {
     }
 
     @lower
-    fn add(self: Matrix, other: Matrix): Matrix {
-        ret bytecode("MAT_ADD", self, other)
-    }
+    fn add(self: Matrix, other: Matrix): Matrix ...
 
     @lower
-    fn subtract(self: Matrix, other: Matrix): Matrix {
-        ret bytecode("MAT_SUB", self, other)
-    }
+    fn subtract(self: Matrix, other: Matrix): Matrix ...
 
     @lower
-    fn multiply(self: Matrix, other: Matrix): Matrix {
-        ret bytecode("MAT_MUL", self, other)
-    }
+    fn multiply(self: Matrix, other: Matrix): Matrix ...
 
     @lower
-    fn scale(self: Matrix, factor: Number): Matrix {
-        ret bytecode("MAT_SCALE", self, factor)
-    }
+    fn scale(self: Matrix, factor: Number): Matrix ...
 
     @lower
-    fn transpose(self: Matrix): Matrix {
-        ret bytecode("MAT_TRANSPOSE", self)
-    }
+    fn transpose(self: Matrix): Matrix ...
 
     @lower
-    fn determinant(self: Matrix): Float {
-        ret bytecode("MAT_DET", self)
-    }
+    fn determinant(self: Matrix): Float ...
 
     @lower
-    fn inverse(self: Matrix): Matrix {
-        ret bytecode("MAT_INV", self)
-    }
+    fn inverse(self: Matrix): Matrix ...
 
     @lower
-    fn rank(self: Matrix): Int {
-        ret bytecode("MAT_RANK", self)
-    }
+    fn rank(self: Matrix): Int ...
 
     @lower
-    fn trace(self: Matrix): Float {
-        ret bytecode("MAT_TRACE", self)
-    }
+    fn trace(self: Matrix): Float ...
 
     @lower
-    fn rref(self: Matrix): Matrix {
-        ret bytecode("MAT_RREF", self)
-    }
+    fn rref(self: Matrix): Matrix ...
 
     @property
     fn length(self: Matrix): Integer {
@@ -86,12 +60,23 @@ namespace Matrix {
         ret [self.get(i) for i in [0..self.length]]
     }
 
+    fn toString(self: Matrix): String {
+        ret bytecode("CAST_STRING", self)
+    }
+
     fn toSet(self: Matrix): Set<Any> {
         ret self.toList().toSet()
     }
 
     fn toVector(self: Matrix): Vector {
         ret self.toList().toVector()
+    }
+
+    @lower
+    fn toMatrix(self: Matrix): Matrix ...
+
+    fn toMap(self: Matrix): Map<String, Any> {
+        ret map {"value": self.toList()}
     }
 }
 

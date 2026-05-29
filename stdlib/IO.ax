@@ -1,11 +1,19 @@
 /**
- * Compiler-provided IO facade for text, file, and JSON operations.
- *
- * @see JSON structured data helpers
- */
+* Compiler-provided IO facade for text, file, and JSON operations.
+*
+* @see JSON structured data helpers
+*/
 module IO
 
 // IO is a compiler-provided standard-library facade.
 // Calls such as IO.Out.printLn(value) lower directly to Axiom-IC bytecode
 // operations. The module file exists so `use <IO>` can resolve like any
 // other source module.
+
+imm print = IO.Out.printLn
+imm printLn = IO.Out.printLn
+imm println = IO.Out.printLn
+
+export print
+export printLn
+export println

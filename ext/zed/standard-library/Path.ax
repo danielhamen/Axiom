@@ -1,0 +1,25 @@
+/**
+ * Path helpers for composing and inspecting filesystem paths.
+ *
+ * The `/` operator also joins string path fragments: `"lib" / "src"`.
+ */
+module Path
+
+namespace Path {
+    @lower
+    fn join(left: String, right: String): String ...
+
+    @lower
+    fn basename(path: String): String ...
+
+    @lower
+    fn dirname(path: String): String ...
+
+    @lower
+    fn extension(path: String): String ...
+
+    @lower
+    fn absolute(path: String): String ...
+}
+
+export Path

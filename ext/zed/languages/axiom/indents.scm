@@ -7,7 +7,6 @@
   (match_case)
   (match_default)
   (argument_list)
-  (implicit_argument_list)
   (parameter_list)
   (list_literal)
   (map_literal)

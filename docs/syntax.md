@@ -40,7 +40,7 @@ Block comments start with `/*` and end with `*/`.
 */
 ```
 
-Documentation comments currently tokenize as block comments. They are useful for source organization, but the compiler does not yet emit doc metadata.
+Documentation comments use `/** ... */` and attach metadata to the next declaration. Recognized tags include `@arg`, `@param`, `@returns`, `@throws`, `@example`, `@see`, `@since`, and `@deprecated`.
 
 ## Identifiers
 
@@ -60,7 +60,7 @@ Names are case-sensitive. `Float`, `float`, `Random`, and `random` are different
 The following words are reserved:
 
 ```text
-use module typealias export namespace let imm static fn ret struct exception for in if elif else do while
+use module typealias export namespace let imm static fn ret struct exception for in and or not is as if elif else do while
 match case default guard break continue true false null interface implements extends try catch
 finally throw public private protected goto label
 ```
@@ -69,13 +69,17 @@ finally throw public private protected goto label
 
 ```axiom
 let integer = 42
+let grouped = 1_000_000
+let hex = 0xFF
+let binary = 0b1010
+let octal = 0o755
 let float = 3.14
 let string = "hello"
 let truth = true
 let missing = null
 ```
 
-String literals use double quotes. Common escapes are handled by the tokenizer and emitted as string immediates in bytecode.
+String literals use double quotes. Common escapes are handled by the tokenizer and emitted as string immediates in bytecode. Character literals use single quotes and have native `Char` type support.
 
 ## Punctuation
 
@@ -91,6 +95,8 @@ Common punctuation:
 - `->` or `:` for function return types.
 - `*` inside a function parameter list to start keyword-only parameters.
 - `@` before decorators.
+- `...` as the body of compiler-lowered `@lower` functions.
+- `...` inside list/map literals and destructuring patterns for spread/rest bindings.
 
 ## Operators
 
@@ -103,13 +109,26 @@ Arithmetic:
 Comparison:
 
 ```text
-==  !=  <  <=  >  >=
+==  !=  <  <=  >  >=  in  :
 ```
 
 Logic:
 
 ```text
-&&  ||  !
+&&  ||  !  and  or  not
+```
+
+Null coalescing, type checks, casts, and pipelines:
+
+```text
+??  is  as  |>
+```
+
+Conditional and probabilistic:
+
+```text
+condition ? thenValue : elseValue
+probability ?> expression
 ```
 
 Assignment:
@@ -177,6 +196,12 @@ left + right
 !enabled
 target = value
 target += value
+maybe ?? fallback
+enabled and not disabled
+value is Number
+value as Float
+value |> transform
+score > 5 ? "high" : "low"
 call()
 call(name=value)
 object.field
@@ -184,13 +209,33 @@ object.field = value
 object[index]
 object[index] = value
 [1, 2, 3]
+[0, ...values, 4]
 { "name": "axiom" }
 map { "name": "axiom" }
+map { ...base, "name": "axiom" }
 set { 1, 2, 3 }
 vec [1.0, 2.0]
 mat [[1.0, 0.0], [0.0, 1.0]]
 [0..10]
 [0...10::2]
+```
+
+The `:` operator is accepted as an `in` alias in expressions and `for` loops:
+
+```axiom
+let hasItem = item : values
+for (item: values) {
+    IO.Out.printLn(item)
+}
+```
+
+Destructuring declarations can bind list positions, map keys, struct fields, defaults, nested patterns, and rest values:
+
+```axiom
+let [first, second, ...rest] = values
+let [name = "anonymous"] = maybeName
+let {name, age: years} = person
+let [{x}] = points
 ```
 
 ## Style

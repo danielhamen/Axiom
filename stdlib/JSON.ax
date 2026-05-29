@@ -37,6 +37,15 @@ namespace JSON {
     fn toString(value: Any): String {
         ret IO.Out.toJson(value)
     }
+
+    @lower
+    fn get(self: JSON, key: String): Any ...
+
+    @lower
+    fn set(self: JSON, key: String, value: Any): JSON ...
+
+    @lower
+    fn toJson(self: JSON): String ...
 }
 
 export JSON

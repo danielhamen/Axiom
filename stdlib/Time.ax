@@ -1,0 +1,47 @@
+/**
+ * Wall-clock time and sleeping helpers backed by Axiom-IC runtime operations.
+ *
+ * @returns Float seconds since the Unix epoch for time reads
+ */
+module Time
+
+namespace Time {
+    /**
+     * Returns the current wall-clock time in seconds since the Unix epoch.
+     *
+     * @returns Float epoch seconds
+     */
+    @lower
+    fn now(): Float ...
+
+    /**
+     * Returns the current wall-clock time in milliseconds since the Unix epoch.
+     *
+     * @returns Float epoch milliseconds
+     */
+    fn millis(): Float {
+        ret bytecode("TIME_NOW") * 1000.0
+    }
+
+    /**
+     * Computes elapsed seconds between two timestamps.
+     *
+     * @arg start Float starting timestamp
+     * @arg end Float ending timestamp
+     * @returns Float elapsed seconds
+     */
+    fn elapsed(start: Float, end: Float): Float {
+        ret end - start
+    }
+
+    /**
+     * Sleeps for a duration in seconds.
+     *
+     * @arg seconds Number non-negative duration
+     * @throws RuntimeError when seconds is negative
+     */
+    @lower
+    fn sleep(seconds: Number): Void ...
+}
+
+export Time

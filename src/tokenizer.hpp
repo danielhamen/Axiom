@@ -72,6 +72,11 @@ enum class TokenKind : std::uint16_t {
     KeywordProtected,
     KeywordGoto,
     KeywordLabel,
+    KeywordAnd,
+    KeywordOr,
+    KeywordNot,
+    KeywordIs,
+    KeywordAs,
 
     LeftParen,
     RightParen,
@@ -91,6 +96,9 @@ enum class TokenKind : std::uint16_t {
     DoubleColon,
     Arrow,
     FatArrow,
+    Probabilistic,
+    NullCoalesce,
+    PipeForward,
 
     Plus,
     Minus,

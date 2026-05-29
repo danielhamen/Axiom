@@ -46,3 +46,14 @@ Non-escaping functions must be called with parentheses.
 ## Lowering
 
 Functions lower to Axiom-IC `.fn` definitions. Parameters are loaded with `ARG_GET`, `ARG_GET_DEFAULT`, `KWARG_GET`, or `KWARG_GET_DEFAULT`, then marked immutable with `IMM`.
+
+Compiler-provided standard-library functions that map directly to one bytecode
+operation are declared with `@lower` and an ellipsis body:
+
+```axiom
+@lower
+fn sleep(seconds: Number): Void ...
+```
+
+`@lower` functions must use `...` instead of a wrapper body. Calls are lowered by
+the compiler using the registered bytecode mapping for that function.

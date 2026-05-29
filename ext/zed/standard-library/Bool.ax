@@ -7,23 +7,27 @@ module Bool
 
 namespace Bool {
     @lower
-    fn not(self: Bool): Bool {
-        ret bytecode("NOT", self)
-    }
+    fn not(self: Bool): Bool ...
 
     @lower
-    fn toInt(self: Bool): Int {
-        ret bytecode("CAST_INT", self)
-    }
+    fn toInt(self: Bool): Int ...
 
     @lower
-    fn toFloat(self: Bool): Float {
-        ret bytecode("CAST_FLOAT", self)
-    }
+    fn toFloat(self: Bool): Float ...
 
     @lower
-    fn toString(self: Bool): String {
-        ret bytecode("CAST_STRING", self)
+    fn toString(self: Bool): String ...
+
+    fn toList(self: Bool): List<Any> {
+        ret [self]
+    }
+
+    fn toSet(self: Bool): Set<Any> {
+        ret set {self}
+    }
+
+    fn toMap(self: Bool): Map<String, Any> {
+        ret map {"value": self}
     }
 }
 
