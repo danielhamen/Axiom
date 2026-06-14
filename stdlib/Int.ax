@@ -18,6 +18,42 @@ namespace Int {
     @lower
     fn toString(self: Int): String ...
 
+    /**
+     * Formats this integer using a base from 2 through 36 without a prefix.
+     */
+    @lower
+    fn toBase(self: Int, base: Int): String ...
+
+    /**
+     * Formats this integer as a Python-style binary literal.
+     */
+    @lower
+    fn toBinary(self: Int): String ...
+
+    /**
+     * Formats this integer as a Python-style octal literal.
+     */
+    @lower
+    fn toOctal(self: Int): String ...
+
+    /**
+     * Formats this integer as a Python-style hexadecimal literal.
+     */
+    @lower
+    fn toHex(self: Int): String ...
+
+    /**
+     * Counts set bits in the absolute integer magnitude.
+     */
+    @lower
+    fn bitCount(self: Int): Int ...
+
+    /**
+     * Returns the number of bits needed for the absolute integer magnitude.
+     */
+    @lower
+    fn bitLength(self: Int): Int ...
+
     fn toList(self: Int): List<Any> {
         ret [self]
     }
@@ -31,4 +67,39 @@ namespace Int {
     }
 }
 
+/**
+ * Formats an integer as a binary literal with a `0b` prefix.
+ */
+@lower
+fn bin(value: Int): String ...
+
+/**
+ * Formats an integer as an octal literal with a `0o` prefix.
+ */
+@lower
+fn oct(value: Int): String ...
+
+/**
+ * Formats an integer as a hexadecimal literal with a `0x` prefix.
+ */
+@lower
+fn hex(value: Int): String ...
+
+/**
+ * Formats an integer in a base from 2 through 36 without a prefix.
+ */
+@lower
+fn formatInt(value: Int, base: Int): String ...
+
+/**
+ * Parses an integer string using a base from 2 through 36.
+ */
+@lower
+fn parseInt(value: String, base: Int): Int ...
+
 export Int
+export bin
+export oct
+export hex
+export formatInt
+export parseInt

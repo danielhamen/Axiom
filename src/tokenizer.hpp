@@ -115,15 +115,23 @@ enum class TokenKind : std::uint16_t {
     StarEqual,
     SlashEqual,
     PercentEqual,
+    AmpEqual,
+    PipeEqual,
+    CaretEqual,
+    ShiftLeftEqual,
+    ShiftRightEqual,
     EqualEqual,
     BangEqual,
     LessEqual,
     GreaterEqual,
+    ShiftLeft,
+    ShiftRight,
     AndAnd,
     OrOr,
     Amp,
     Pipe,
     Caret,
+    Tilde,
 };
 
 struct Token {

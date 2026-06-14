@@ -2,16 +2,20 @@
 #include "bytecode_ops.hpp"
 #include "parse.hpp"
 
+#include <algorithm>
 #include <cstdio>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <chrono>
 #include <vector>
 #include <utility>
+#include <unistd.h>
 
 namespace {
 
@@ -30,6 +34,7 @@ struct CliOptions {
     bool run = true;
     bool keep_temp = false;
     bool include_default_stdlib = true;
+    bool repl = false;
 };
 
 std::string read_file(const std::filesystem::path& path) {
@@ -80,12 +85,14 @@ void print_trace(const std::filesystem::path& path, const axiom::SourceRange& ra
 }
 
 void print_usage(std::ostream& out) {
-    out << "Usage: axiom [options] [source.ax]\n\n"
+    out << "Usage: axiom [options] [source.ax]\n"
+        << "       axiom repl [options]\n\n"
         << "By default, compiles source.ax and runs it with axiom-ic/build/aic.\n"
         << "If no source is provided, main.ax is used.\n\n"
         << "Options:\n"
         << "  -h, --help                 Show this help text\n"
         << "  --version                  Show CLI version\n"
+        << "  --repl                     Start the interactive Axiom REPL\n"
         << "  --parse-only               Tokenize and parse only\n"
         << "  --check                    Compile through semantic/emitter checks without output or execution\n"
         << "  --bytecode                 Print generated Axiom-IC bytecode to stdout\n"
@@ -100,6 +107,7 @@ void print_usage(std::ostream& out) {
         << "  --keep-temp                Keep temporary bytecode file after running\n\n"
         << "Examples:\n"
         << "  axiom main.ax\n"
+        << "  axiom repl\n"
         << "  axiom --bytecode main.ax\n"
         << "  axiom -o build/main.aic --compile-only main.ax\n"
         << "  axiom --aic ../axiom-ic/build/aic examples/ranges.ax\n";
@@ -122,6 +130,9 @@ CliOptions parse_cli(int argc, char** argv) {
             options.help = true;
         } else if (arg == "--version") {
             options.version = true;
+        } else if (arg == "--repl" || (arg == "repl" && !saw_source)) {
+            options.repl = true;
+            options.run = false;
         } else if (arg == "--parse-only") {
             options.parse_only = true;
             options.run = false;
@@ -301,7 +312,8 @@ void write_bytecode(const std::filesystem::path& path, const std::string& byteco
 int run_aic(const std::filesystem::path& aic_path,
             const std::filesystem::path& bytecode_path,
             const axiom::IrModule& ir,
-            const std::filesystem::path& source_path) {
+            const std::filesystem::path& source_path,
+            const std::optional<std::string>& output_start_marker = std::nullopt) {
     const std::filesystem::path workdir = aic_working_directory(aic_path);
     const std::string command = "cd " + shell_quote(workdir) + " && " +
                                 shell_quote(aic_path) + " " +
@@ -313,6 +325,7 @@ int run_aic(const std::filesystem::path& aic_path,
     }
 
     char buffer[4096];
+    bool output_enabled = !output_start_marker.has_value();
     while (std::fgets(buffer, sizeof(buffer), pipe) != nullptr) {
         std::string line(buffer);
         if (line.starts_with("[exec] ")) {
@@ -340,11 +353,417 @@ int run_aic(const std::filesystem::path& aic_path,
         } else if (line.starts_with("=== Running:")) {
             continue;
         } else {
+            if (!output_enabled) {
+                const std::size_t marker = line.find(*output_start_marker);
+                if (marker == std::string::npos) {
+                    continue;
+                }
+                output_enabled = true;
+                line.erase(0, marker + output_start_marker->size());
+                if (line.empty()) {
+                    continue;
+                }
+            }
             std::cout << line;
         }
     }
     const int result = pclose(pipe);
     return result == 0 ? 0 : 1;
+}
+
+std::string trim(std::string value) {
+    const auto first = std::find_if_not(value.begin(), value.end(), [](unsigned char ch) {
+        return std::isspace(ch);
+    });
+    const auto last = std::find_if_not(value.rbegin(), value.rend(), [](unsigned char ch) {
+        return std::isspace(ch);
+    }).base();
+    if (first >= last) {
+        return "";
+    }
+    return std::string(first, last);
+}
+
+void print_compile_diagnostics(const axiom::CompileResult& result,
+                               const std::filesystem::path& source_path) {
+    for (const axiom::CompilerDiagnostic& diag : result.diagnostics) {
+        std::filesystem::path diagnostic_path =
+            diag.file.empty() ? source_path : std::filesystem::path(diag.file);
+        std::cerr << diagnostic_path.string() << ":";
+        print_location(diag.range);
+        std::cerr << ": " << diag.phase << " " << diag.severity;
+        if (!diag.code.empty()) {
+            std::cerr << " " << diag.code;
+        }
+        std::cerr << ": " << diag.message << '\n';
+        print_trace(diagnostic_path, diag.range);
+    }
+}
+
+bool repl_input_complete(const std::string& source) {
+    int parentheses = 0;
+    int brackets = 0;
+    int braces = 0;
+    bool in_string = false;
+    bool in_char = false;
+    bool in_line_comment = false;
+    bool in_block_comment = false;
+    bool escaped = false;
+
+    for (std::size_t i = 0; i < source.size(); i++) {
+        const char ch = source[i];
+        const char next = i + 1 < source.size() ? source[i + 1] : '\0';
+        if (in_line_comment) {
+            if (ch == '\n') {
+                in_line_comment = false;
+            }
+            continue;
+        }
+        if (in_block_comment) {
+            if (ch == '*' && next == '/') {
+                in_block_comment = false;
+                i++;
+            }
+            continue;
+        }
+        if (in_string || in_char) {
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (ch == '\\') {
+                escaped = true;
+                continue;
+            }
+            if ((in_string && ch == '"') || (in_char && ch == '\'')) {
+                in_string = false;
+                in_char = false;
+            }
+            continue;
+        }
+        if (ch == '/' && next == '/') {
+            in_line_comment = true;
+            i++;
+            continue;
+        }
+        if (ch == '/' && next == '*') {
+            in_block_comment = true;
+            i++;
+            continue;
+        }
+        if (ch == '"') {
+            in_string = true;
+            continue;
+        }
+        if (ch == '\'') {
+            in_char = true;
+            continue;
+        }
+        switch (ch) {
+            case '(': parentheses++; break;
+            case ')': parentheses--; break;
+            case '[': brackets++; break;
+            case ']': brackets--; break;
+            case '{': braces++; break;
+            case '}': braces--; break;
+            default: break;
+        }
+    }
+
+    if (in_block_comment || parentheses > 0 || brackets > 0 || braces > 0) {
+        return false;
+    }
+
+    const std::string trimmed = trim(source);
+    if (!trimmed.empty()) {
+        const std::size_t last_line_start = trimmed.rfind('\n');
+        const std::string last_line =
+            trim(trimmed.substr(last_line_start == std::string::npos ? 0 : last_line_start + 1));
+        if (!last_line.empty() && last_line.front() == '@') {
+            return false;
+        }
+        if (trimmed.starts_with("/**") &&
+            trimmed.rfind("*/") == trimmed.size() - 2) {
+            return false;
+        }
+    }
+
+    axiom::TokenizeResult tokens = axiom::tokenize(source);
+    for (const axiom::TokenizeDiagnostic& diagnostic : tokens.diagnostics) {
+        if (diagnostic.message.find("Unterminated XML literal") != std::string::npos ||
+            diagnostic.message.find("Unterminated string interpolation") != std::string::npos ||
+            diagnostic.message.find("Unterminated block comment") != std::string::npos) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string expression_callee_name(const axiom::Expression* expression) {
+    if (const auto* identifier = dynamic_cast<const axiom::IdentifierExpression*>(expression)) {
+        return identifier->name;
+    }
+    if (const auto* member = dynamic_cast<const axiom::MemberExpression*>(expression)) {
+        const std::string owner = expression_callee_name(member->object.get());
+        return owner.empty() ? member->member : owner + "." + member->member;
+    }
+    return "";
+}
+
+bool is_output_call(const axiom::Expression* expression) {
+    const auto* call = dynamic_cast<const axiom::CallExpression*>(expression);
+    if (call == nullptr) {
+        return false;
+    }
+    const std::string name = expression_callee_name(call->callee.get());
+    return name == "print" || name == "printLn" || name == "println" ||
+           name == "IO.Out.print" || name == "IO.Out.printLn";
+}
+
+bool is_mutating_call(const axiom::Expression* expression) {
+    const auto* call = dynamic_cast<const axiom::CallExpression*>(expression);
+    if (call == nullptr) {
+        return false;
+    }
+    const std::string name = expression_callee_name(call->callee.get());
+    const std::size_t dot = name.rfind('.');
+    const std::string member = dot == std::string::npos ? name : name.substr(dot + 1);
+    static const std::set<std::string> mutators = {
+        "appendChild", "clear", "erase", "fill", "insert", "pop", "push",
+        "remove", "reverse", "set", "setCell", "setText", "sort",
+    };
+    return mutators.contains(member);
+}
+
+struct ReplSubmission {
+    std::string executable_source;
+    bool persist = false;
+};
+
+ReplSubmission prepare_repl_submission(const std::string& source) {
+    ReplSubmission submission{source, false};
+    axiom::ParseResult parsed = axiom::parse(source);
+    if (!parsed.ok() || parsed.ast.declarations.size() != 1) {
+        return submission;
+    }
+
+    const axiom::Statement* statement = parsed.ast.declarations.front().get();
+    if (const auto* expression_statement =
+            dynamic_cast<const axiom::ExpressionStatement*>(statement)) {
+        const axiom::Expression* expression = expression_statement->expression.get();
+        submission.persist =
+            dynamic_cast<const axiom::AssignmentExpression*>(expression) != nullptr ||
+            is_mutating_call(expression);
+        if (!is_output_call(expression) &&
+            dynamic_cast<const axiom::AssignmentExpression*>(expression) == nullptr) {
+            std::string printable = trim(source);
+            if (!printable.empty() && printable.back() == ';') {
+                printable.pop_back();
+            }
+            submission.executable_source = "IO.Out.printLn(" + printable + ")";
+        }
+        return submission;
+    }
+
+    switch (statement->kind) {
+        case axiom::AstKind::UseDeclaration:
+        case axiom::AstKind::ModuleDeclaration:
+        case axiom::AstKind::ExportDeclaration:
+        case axiom::AstKind::TypeAliasDeclaration:
+        case axiom::AstKind::NamespaceDeclaration:
+        case axiom::AstKind::VariableDeclaration:
+        case axiom::AstKind::FunctionDeclaration:
+        case axiom::AstKind::StructDeclaration:
+        case axiom::AstKind::InterfaceDeclaration:
+        case axiom::AstKind::DestructuringDeclaration:
+            submission.persist = true;
+            break;
+        default:
+            break;
+    }
+    return submission;
+}
+
+std::string join_repl_history(const std::vector<std::string>& history) {
+    std::ostringstream source;
+    source << "use <IO>\n";
+    for (const std::string& entry : history) {
+        source << entry;
+        if (entry.empty() || entry.back() != '\n') {
+            source << '\n';
+        }
+    }
+    return source.str();
+}
+
+void print_repl_help() {
+    std::cout
+        << "REPL commands:\n"
+        << "  :help                 Show this help\n"
+        << "  :quit, :exit          Exit the REPL\n"
+        << "  :reset                Clear all session declarations and values\n"
+        << "  :history              Show persisted session source\n"
+        << "  :type <expression>    Print the inferred runtime type\n"
+        << "  :bytecode             Show bytecode from the last successful submission\n"
+        << "  :load <file.ax>       Evaluate and persist an Axiom source file\n"
+        << "  :save <file.ax>       Save persisted session source\n";
+}
+
+int run_repl(const CliOptions& cli, char** argv) {
+    const bool interactive = ::isatty(STDIN_FILENO) != 0;
+    const std::filesystem::path aic_path = find_aic(cli, argv);
+    const std::filesystem::path temp_dir =
+        cli.temp_dir.value_or(std::filesystem::temp_directory_path());
+    const auto session_id = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path source_path =
+        temp_dir / ("axiom-repl-" + std::to_string(session_id) + ".ax");
+    const std::filesystem::path bytecode_path =
+        temp_dir / ("axiom-repl-" + std::to_string(session_id) + ".aic");
+
+    std::vector<std::string> history;
+    std::string last_bytecode;
+    std::size_t submission_number = 0;
+
+    if (interactive) {
+        std::cout << "Axiom 0.1.0 REPL. Type :help for commands, :quit to exit.\n";
+    }
+
+    auto evaluate = [&](const std::string& raw_source,
+                        bool force_persist,
+                        const std::optional<std::string>& executable_override = std::nullopt) -> bool {
+        ReplSubmission submission = prepare_repl_submission(raw_source);
+        if (force_persist) {
+            submission.persist = true;
+        }
+        if (executable_override.has_value()) {
+            submission.executable_source = *executable_override;
+            submission.persist = false;
+        }
+
+        const std::string marker =
+            "__AXIOM_REPL_OUTPUT_" + std::to_string(session_id) + "_" +
+            std::to_string(submission_number++) + "__";
+        std::ostringstream complete;
+        complete << join_repl_history(history)
+                 << "IO.Out.print(\"" << marker << "\")\n"
+                 << submission.executable_source << '\n';
+        write_bytecode(source_path, complete.str());
+
+        axiom::CompileOptions options;
+        options.source_path = source_path;
+        options.import_paths.push_back(std::filesystem::current_path());
+        for (const std::filesystem::path& import_path : cli.import_paths) {
+            options.import_paths.push_back(import_path);
+        }
+        options.include_default_stdlib = cli.include_default_stdlib;
+        axiom::CompileResult result =
+            axiom::compile_file_to_bytecode(source_path, std::move(options));
+        print_compile_diagnostics(result, source_path);
+        if (!result.ok()) {
+            return false;
+        }
+
+        last_bytecode = result.bytecode;
+        write_bytecode(bytecode_path, result.bytecode);
+        const int status =
+            run_aic(aic_path, bytecode_path, result.ir, source_path, marker);
+        if (status != 0) {
+            return false;
+        }
+        if (submission.persist) {
+            history.push_back(raw_source);
+        }
+        return true;
+    };
+
+    std::string pending;
+    std::string line;
+    while (true) {
+        if (interactive) {
+            std::cout << (pending.empty() ? "axiom> " : "....> ") << std::flush;
+        }
+        if (!std::getline(std::cin, line)) {
+            if (!pending.empty()) {
+                if (repl_input_complete(pending)) {
+                    evaluate(pending, false);
+                } else {
+                    std::cerr << "repl error: incomplete input at end of file\n";
+                }
+            }
+            break;
+        }
+
+        if (pending.empty() && !line.empty() && line.front() == ':') {
+            const std::size_t space = line.find_first_of(" \t");
+            const std::string command = line.substr(0, space);
+            const std::string argument =
+                space == std::string::npos ? "" : trim(line.substr(space + 1));
+            if (command == ":quit" || command == ":exit") {
+                break;
+            }
+            if (command == ":help") {
+                print_repl_help();
+            } else if (command == ":reset") {
+                history.clear();
+                last_bytecode.clear();
+                std::cout << "Session reset.\n";
+            } else if (command == ":history") {
+                std::cout << join_repl_history(history);
+            } else if (command == ":bytecode") {
+                if (last_bytecode.empty()) {
+                    std::cout << "No successful submission yet.\n";
+                } else {
+                    std::cout << last_bytecode;
+                }
+            } else if (command == ":type") {
+                if (argument.empty()) {
+                    std::cerr << "repl error: :type requires an expression\n";
+                } else {
+                    evaluate(argument, false, "IO.Out.printLn(typeof(" + argument + "))");
+                }
+            } else if (command == ":load") {
+                if (argument.empty()) {
+                    std::cerr << "repl error: :load requires a source path\n";
+                } else {
+                    try {
+                        evaluate(read_file(argument), true);
+                    } catch (const std::exception& ex) {
+                        std::cerr << "repl error: " << ex.what() << '\n';
+                    }
+                }
+            } else if (command == ":save") {
+                if (argument.empty()) {
+                    std::cerr << "repl error: :save requires a destination path\n";
+                } else {
+                    try {
+                        write_bytecode(argument, join_repl_history(history));
+                    } catch (const std::exception& ex) {
+                        std::cerr << "repl error: " << ex.what() << '\n';
+                    }
+                }
+            } else {
+                std::cerr << "repl error: unknown command `" << command << "`\n";
+            }
+            continue;
+        }
+
+        pending += line;
+        pending.push_back('\n');
+        if (!repl_input_complete(pending)) {
+            continue;
+        }
+        if (!trim(pending).empty()) {
+            evaluate(pending, false);
+        }
+        pending.clear();
+    }
+
+    if (!cli.keep_temp) {
+        std::error_code ec;
+        std::filesystem::remove(source_path, ec);
+        std::filesystem::remove(bytecode_path, ec);
+    }
+    return 0;
 }
 
 } // namespace
@@ -359,6 +778,9 @@ int main(int argc, char** argv) {
         if (cli.version) {
             std::cout << "axiom 0.1.0\n";
             return 0;
+        }
+        if (cli.repl) {
+            return run_repl(cli, argv);
         }
 
         if (argc == 1 && !std::filesystem::exists(cli.source_path)) {
@@ -395,17 +817,7 @@ int main(int argc, char** argv) {
         }
         options.include_default_stdlib = cli.include_default_stdlib;
         axiom::CompileResult result = axiom::compile_file_to_bytecode(cli.source_path, std::move(options));
-        for (const axiom::CompilerDiagnostic& diag : result.diagnostics) {
-            std::filesystem::path diagnostic_path = diag.file.empty() ? cli.source_path : std::filesystem::path(diag.file);
-            std::cerr << diagnostic_path.string() << ":";
-            print_location(diag.range);
-            std::cerr << ": " << diag.phase << " " << diag.severity;
-            if (!diag.code.empty()) {
-                std::cerr << " " << diag.code;
-            }
-            std::cerr << ": " << diag.message << '\n';
-            print_trace(diagnostic_path, diag.range);
-        }
+        print_compile_diagnostics(result, cli.source_path);
 
         if (!result.ok()) {
             return 1;

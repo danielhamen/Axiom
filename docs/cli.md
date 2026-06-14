@@ -18,10 +18,32 @@ If no source is provided, the CLI uses `main.ax`.
 
 This compiles `main.ax` to a temporary `.aic` file, runs it with `../axiom-ic/build/aic`, and removes the temporary bytecode file afterward.
 
+## Interactive REPL
+
+Start an interactive session with:
+
+```sh
+./build/axiom repl
+```
+
+`--repl` is an equivalent flag. Expressions print their results automatically, while declarations, assignments, functions, structs, imports, and common collection mutations remain available to later submissions.
+
+The REPL accepts multiline blocks and document literals. It also provides:
+
+- `:help`: show REPL commands.
+- `:quit`, `:exit`: exit.
+- `:reset`: clear session state.
+- `:history`: show persisted Axiom source.
+- `:type <expression>`: print an expression's runtime type.
+- `:bytecode`: show bytecode from the latest successful submission.
+- `:load <file.ax>`: evaluate and persist a source file.
+- `:save <file.ax>`: save persisted session source.
+
 ## Useful Flags
 
 - `-h`, `--help`: show help.
 - `--version`: print the CLI version.
+- `--repl`: start the interactive REPL.
 - `--parse-only`: tokenize and parse only.
 - `--check`: compile through semantic and emitter checks without output or execution.
 - `--bytecode`, `--emit-bytecode`: print generated Axiom-IC bytecode to stdout.
@@ -75,4 +97,3 @@ If `--aic` is not provided, the CLI searches common workspace paths for `axiom-i
 - paths relative to the `axiom` executable
 
 The runner is launched from the `axiom-ic` directory so the VM can find its documentation-backed operand metadata.
-

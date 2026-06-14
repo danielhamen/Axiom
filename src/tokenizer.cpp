@@ -191,23 +191,42 @@ private:
                 }
                 return;
             case '<':
-                add_simple(match('=') ? TokenKind::LessEqual : TokenKind::LeftAngle, start);
+                if (match('<')) {
+                    add_simple(match('=') ? TokenKind::ShiftLeftEqual : TokenKind::ShiftLeft, start);
+                } else {
+                    add_simple(match('=') ? TokenKind::LessEqual : TokenKind::LeftAngle, start);
+                }
                 return;
             case '>':
-                add_simple(match('=') ? TokenKind::GreaterEqual : TokenKind::RightAngle, start);
+                if (match('>')) {
+                    add_simple(match('=') ? TokenKind::ShiftRightEqual : TokenKind::ShiftRight, start);
+                } else {
+                    add_simple(match('=') ? TokenKind::GreaterEqual : TokenKind::RightAngle, start);
+                }
                 return;
             case '&':
-                add_simple(match('&') ? TokenKind::AndAnd : TokenKind::Amp, start);
+                if (match('&')) {
+                    add_simple(TokenKind::AndAnd, start);
+                } else {
+                    add_simple(match('=') ? TokenKind::AmpEqual : TokenKind::Amp, start);
+                }
                 return;
             case '|':
                 if (match('|')) {
                     add_simple(TokenKind::OrOr, start);
                 } else {
-                    add_simple(match('>') ? TokenKind::PipeForward : TokenKind::Pipe, start);
+                    if (match('>')) {
+                        add_simple(TokenKind::PipeForward, start);
+                    } else {
+                        add_simple(match('=') ? TokenKind::PipeEqual : TokenKind::Pipe, start);
+                    }
                 }
                 return;
             case '^':
-                add_simple(TokenKind::Caret, start);
+                add_simple(match('=') ? TokenKind::CaretEqual : TokenKind::Caret, start);
+                return;
+            case '~':
+                add_simple(TokenKind::Tilde, start);
                 return;
             case '/':
                 if (match('/')) {
@@ -852,15 +871,23 @@ std::string_view token_kind_name(TokenKind kind) {
         case TokenKind::StarEqual: return "*=";
         case TokenKind::SlashEqual: return "/=";
         case TokenKind::PercentEqual: return "%=";
+        case TokenKind::AmpEqual: return "&=";
+        case TokenKind::PipeEqual: return "|=";
+        case TokenKind::CaretEqual: return "^=";
+        case TokenKind::ShiftLeftEqual: return "<<=";
+        case TokenKind::ShiftRightEqual: return ">>=";
         case TokenKind::EqualEqual: return "==";
         case TokenKind::BangEqual: return "!=";
         case TokenKind::LessEqual: return "<=";
         case TokenKind::GreaterEqual: return ">=";
+        case TokenKind::ShiftLeft: return "<<";
+        case TokenKind::ShiftRight: return ">>";
         case TokenKind::AndAnd: return "&&";
         case TokenKind::OrOr: return "||";
         case TokenKind::Amp: return "&";
         case TokenKind::Pipe: return "|";
         case TokenKind::Caret: return "^";
+        case TokenKind::Tilde: return "~";
     }
     return "Unknown";
 }

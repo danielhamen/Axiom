@@ -17,6 +17,7 @@ constexpr auto kOps = std::to_array<BytecodeOpInfo>({
     {"EQ", 3, "comparison"}, {"NEQ", 3, "comparison"}, {"LT", 3, "comparison"},
     {"LTE", 3, "comparison"}, {"GT", 3, "comparison"}, {"GTE", 3, "comparison"},
     {"AND", 3, "logic"}, {"OR", 3, "logic"}, {"NOT", 2, "logic"}, {"XOR", 3, "logic"},
+    {"SHL", 3, "logic"}, {"SHR", 3, "logic"},
     {"POW", 3, "math"}, {"SQRT", 2, "math"}, {"EXP", 2, "math"}, {"LOG", 3, "math"},
     {"LOG2", 2, "math"}, {"LOG10", 2, "math"}, {"LN", 2, "math"}, {"SIN", 2, "math"},
     {"COS", 2, "math"}, {"TAN", 2, "math"}, {"CSC", 2, "math"}, {"SEC", 2, "math"},
@@ -122,7 +123,11 @@ constexpr auto kOps = std::to_array<BytecodeOpInfo>({
 
     {"TYPEOF", 2, "type"}, {"TYPE_IS", 3, "type"}, {"TYPE_ASSERT", 2, "type"}, {"TYPE_HINT", 2, "type"},
     {"TYPE_ALIAS", 2, "type"}, {"CAST_INT", 2, "type"}, {"CAST_FLOAT", 2, "type"},
-    {"CAST_BOOL", 2, "type"}, {"CAST_STRING", 2, "type"}, {"TO_LIST", 2, "type"}, {"IS_NULL", 2, "type"},
+    {"CAST_BOOL", 2, "type"}, {"CAST_STRING", 2, "type"},
+    {"INT_TO_BASE", 3, "type"}, {"INT_PARSE_BASE", 3, "type"},
+    {"INT_BIN", 2, "type"}, {"INT_OCT", 2, "type"}, {"INT_HEX", 2, "type"},
+    {"INT_POPCOUNT", 2, "type"}, {"INT_BIT_LENGTH", 2, "type"},
+    {"TO_LIST", 2, "type"}, {"IS_NULL", 2, "type"},
     {"IS_NAN", 2, "type"}, {"IS_INF", 2, "type"},
 
     {"LOAD", 2, "memory"}, {"LOAD_RANGE", 3, "memory"}, {"STORE", 2, "memory"}, {"IMM", 1, "memory"},

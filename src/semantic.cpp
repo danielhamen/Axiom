@@ -1854,6 +1854,14 @@ private:
         }
         if (auto* unary = dynamic_cast<const UnaryExpression*>(&expr)) {
             Type operand = unary->operand ? infer_expression(*unary->operand) : Type::unknown();
+            if (unary->op.kind == TokenKind::Tilde) {
+                if (operand.kind != TypeKind::Integer &&
+                    operand.kind != TypeKind::Any &&
+                    operand.kind != TypeKind::Unknown) {
+                    diagnostic(*unary, "Bitwise complement requires Int, received " + type_to_string(operand));
+                }
+                return Type::primitive(TypeKind::Integer);
+            }
             return (unary->op.kind == TokenKind::Bang || unary->op.kind == TokenKind::KeywordNot)
                        ? Type::primitive(TypeKind::Boolean)
                        : operand;
@@ -1906,6 +1914,24 @@ private:
                 return Type::any();
             }
             Type rhs = binary->right ? infer_expression(*binary->right) : Type::unknown();
+            if (binary->op.kind == TokenKind::Amp ||
+                binary->op.kind == TokenKind::Pipe ||
+                binary->op.kind == TokenKind::Caret ||
+                binary->op.kind == TokenKind::ShiftLeft ||
+                binary->op.kind == TokenKind::ShiftRight) {
+                const auto valid_integer = [](const Type& type) {
+                    return type.kind == TypeKind::Integer ||
+                           type.kind == TypeKind::Any ||
+                           type.kind == TypeKind::Unknown;
+                };
+                if (!valid_integer(lhs) || !valid_integer(rhs)) {
+                    diagnostic(*binary,
+                               "Bitwise operator `" + binary->op.lexeme +
+                                   "` requires Int operands, received " +
+                                   type_to_string(lhs) + " and " + type_to_string(rhs));
+                }
+                return Type::primitive(TypeKind::Integer);
+            }
             switch (binary->op.kind) {
                 case TokenKind::EqualEqual:
                 case TokenKind::BangEqual:
@@ -1950,6 +1976,19 @@ private:
                     }
                     if (symbol->immutable) {
                         diagnostic(*target, "Cannot assign to immutable binding: " + target->name);
+                    }
+                    if (assignment->op.kind == TokenKind::AmpEqual ||
+                        assignment->op.kind == TokenKind::PipeEqual ||
+                        assignment->op.kind == TokenKind::CaretEqual ||
+                        assignment->op.kind == TokenKind::ShiftLeftEqual ||
+                        assignment->op.kind == TokenKind::ShiftRightEqual) {
+                        if (symbol->type.kind != TypeKind::Integer || value.kind != TypeKind::Integer) {
+                            diagnostic(*assignment,
+                                       "Bitwise assignment `" + assignment->op.lexeme +
+                                           "` requires Int operands, received " +
+                                           type_to_string(symbol->type) + " and " +
+                                           type_to_string(value));
+                        }
                     }
                     if (!semantic_is_assignable(symbol->type, value)) {
                         diagnostic(*assignment, "Cannot assign " + type_to_string(value) + " to " +

@@ -488,6 +488,16 @@ const std::vector<std::string>& default_stdlib_modules() {
     return modules;
 }
 
+std::string declaration_symbol_name(const Statement& declaration) {
+    if (const auto* variable = dynamic_cast<const VariableDeclaration*>(&declaration)) return variable->name;
+    if (const auto* function = dynamic_cast<const FunctionDeclaration*>(&declaration)) return function->name;
+    if (const auto* type_alias = dynamic_cast<const TypeAliasDeclaration*>(&declaration)) return type_alias->name;
+    if (const auto* name_space = dynamic_cast<const NamespaceDeclaration*>(&declaration)) return name_space->name;
+    if (const auto* structure = dynamic_cast<const StructDeclaration*>(&declaration)) return structure->name;
+    if (const auto* interface = dynamic_cast<const InterfaceDeclaration*>(&declaration)) return interface->name;
+    return "";
+}
+
 class SourceImportResolver {
 public:
     SourceImportResolver(CompileOptions options, CompileResult& result)
@@ -509,15 +519,18 @@ public:
 
 private:
     void load_default_stdlib_modules(const std::filesystem::path& root_dir, Program& combined) {
+        loading_default_stdlib_ = true;
         for (const std::string& module : default_stdlib_modules()) {
             std::optional<std::filesystem::path> import_path = resolve_source_import(module, root_dir, options_);
             if (!import_path.has_value()) {
                 continue;
             }
             if (!load_file(*import_path, false, combined)) {
+                loading_default_stdlib_ = false;
                 return;
             }
         }
+        loading_default_stdlib_ = false;
     }
 
     bool load_file(const std::filesystem::path& path, bool root, Program& combined) {
@@ -550,6 +563,16 @@ private:
 
         validate_module(path, root, parsed.ast);
         const std::unordered_set<std::string> exports = explicit_exports(parsed.ast);
+        if (root) {
+            for (const auto& declaration : parsed.ast.declarations) {
+                if (declaration) {
+                    const std::string name = declaration_symbol_name(*declaration);
+                    if (!name.empty()) {
+                        root_symbols_.insert(name);
+                    }
+                }
+            }
+        }
 
         const std::filesystem::path importer_dir = path.parent_path();
         for (const auto& declaration : parsed.ast.declarations) {
@@ -583,6 +606,10 @@ private:
                 }
                 if (!include_imported_declaration(*declaration) ||
                     !declaration_is_exported(*declaration, exports)) {
+                    continue;
+                }
+                const std::string name = declaration_symbol_name(*declaration);
+                if (loading_default_stdlib_ && !name.empty() && root_symbols_.contains(name)) {
                     continue;
                 }
             }
@@ -630,6 +657,8 @@ private:
     CompileResult& result_;
     std::unordered_set<std::string> loaded_;
     std::unordered_set<std::string> active_;
+    std::unordered_set<std::string> root_symbols_;
+    bool loading_default_stdlib_ = false;
 };
 
 void append_parse_diagnostics(CompileResult& out, const ParseResult& parsed) {

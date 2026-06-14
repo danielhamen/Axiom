@@ -18,6 +18,24 @@ namespace Int {
     @lower
     fn toString(self: Int): String ...
 
+    @lower
+    fn toBase(self: Int, base: Int): String ...
+
+    @lower
+    fn toBinary(self: Int): String ...
+
+    @lower
+    fn toOctal(self: Int): String ...
+
+    @lower
+    fn toHex(self: Int): String ...
+
+    @lower
+    fn bitCount(self: Int): Int ...
+
+    @lower
+    fn bitLength(self: Int): Int ...
+
     fn toList(self: Int): List<Any> {
         ret [self]
     }
@@ -31,4 +49,24 @@ namespace Int {
     }
 }
 
+@lower
+fn bin(value: Int): String ...
+
+@lower
+fn oct(value: Int): String ...
+
+@lower
+fn hex(value: Int): String ...
+
+@lower
+fn formatInt(value: Int, base: Int): String ...
+
+@lower
+fn parseInt(value: String, base: Int): Int ...
+
 export Int
+export bin
+export oct
+export hex
+export formatInt
+export parseInt

@@ -19,4 +19,12 @@ if(Python3_Interpreter_FOUND)
                 --axiom $<TARGET_FILE:axiom>
                 --project-root ${CMAKE_CURRENT_SOURCE_DIR}
     )
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../axiom-ic/build/aic)
+        add_test(
+            NAME axiom_repl_suite
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/axiom_repl_tests.py
+                    --axiom $<TARGET_FILE:axiom>
+                    --aic ${CMAKE_CURRENT_SOURCE_DIR}/../axiom-ic/build/aic
+        )
+    endif()
 endif()

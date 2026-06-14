@@ -81,6 +81,29 @@ let missing = null
 
 String literals use double quotes. Common escapes are handled by the tokenizer and emitted as string immediates in bytecode. Character literals use single quotes and have native `Char` type support.
 
+## Bitwise Operations And Integer Bases
+
+```axiom
+let masked = flags & 0xff
+let combined = read | write
+let toggled = value ^ mask
+let inverted = ~value
+let high = value << 8
+let low = value >> 4
+
+bin(10)                 // "0b1010"
+oct(10)                 // "0o12"
+hex(255)                // "0xff"
+formatInt(35, 36)       // "z"
+parseInt("ff", 16)      // 255
+255.toBase(16)          // "ff"
+"1010".toInt(2)         // 10
+15.bitCount()           // 4
+16.bitLength()          // 5
+```
+
+Formatting and parsing bases must be between 2 and 36. Shift counts must be between 0 and 63.
+
 ## Punctuation
 
 Common punctuation:

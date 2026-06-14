@@ -98,6 +98,19 @@ class CompletionTests(unittest.TestCase):
         self.assertIn("toList", point_labels)
         self.assertIn("x", point_labels)
 
+    def test_integer_base_and_bit_completion(self) -> None:
+        source = "let value: Int = 255\nvalue."
+        items = self.complete(source, 1, len("value."))
+        labels = {item["label"] for item in items}
+
+        for label in {"toBase", "toBinary", "toOctal", "toHex", "bitCount", "bitLength"}:
+            self.assertIn(label, labels)
+
+        globals_ = self.complete("", 0, 0)
+        global_labels = {item["label"] for item in globals_}
+        for label in {"bin", "oct", "hex", "formatInt", "parseInt"}:
+            self.assertIn(label, global_labels)
+
     def test_new_syntax_snippets_and_keywords(self) -> None:
         items = self.complete("", 0, 0)
         labels = {item["label"] for item in items}

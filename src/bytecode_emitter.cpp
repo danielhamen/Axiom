@@ -266,6 +266,8 @@ const LoweredFunction* find_lowered_function(const std::string& name, std::size_
         {"min", 2, "MIN"}, {"lcm", 2, "LCM"}, {"gcd", 2, "GCD"}, {"deg2rad", 1, "DEG2RAD"},
         {"rad2deg", 1, "RAD2DEG"}, {"random", 0, "RAND_RANDOM"}, {"randomInt", 2, "RAND_INT"},
         {"randomRange", 2, "RAND_RANGE"},
+        {"bin", 1, "INT_BIN"}, {"oct", 1, "INT_OCT"}, {"hex", 1, "INT_HEX"},
+        {"formatInt", 2, "INT_TO_BASE"}, {"parseInt", 2, "INT_PARSE_BASE"},
         {"OS.platform", 0, "OS_PLATFORM"}, {"OS.arch", 0, "OS_ARCH"},
         {"OS.getenv", 1, "OS_GETENV"}, {"OS.cwd", 0, "OS_CWD"},
         {"OS.system", 1, "OS_SYSTEM"}, {"OS.exists", 1, "FILE_EXISTS"},
@@ -328,6 +330,12 @@ const LoweredExtensionMethod* find_lowered_extension_method(TypeKind kind,
         {TypeKind::Integer, "toFloat", 0, "CAST_FLOAT"},
         {TypeKind::Integer, "toBool", 0, "CAST_BOOL"},
         {TypeKind::Integer, "toString", 0, "CAST_STRING"},
+        {TypeKind::Integer, "toBase", 1, "INT_TO_BASE"},
+        {TypeKind::Integer, "toBinary", 0, "INT_BIN"},
+        {TypeKind::Integer, "toOctal", 0, "INT_OCT"},
+        {TypeKind::Integer, "toHex", 0, "INT_HEX"},
+        {TypeKind::Integer, "bitCount", 0, "INT_POPCOUNT"},
+        {TypeKind::Integer, "bitLength", 0, "INT_BIT_LENGTH"},
         {TypeKind::Float, "abs", 0, "ABS"},
         {TypeKind::Float, "round", 0, "ROUND"},
         {TypeKind::Float, "floor", 0, "FLOOR"},
@@ -348,6 +356,8 @@ const LoweredExtensionMethod* find_lowered_extension_method(TypeKind kind,
         {TypeKind::String, "concat", 1, "STR_CONCAT"},
         {TypeKind::String, "equals", 1, "STR_EQ"},
         {TypeKind::String, "toString", 0, "", true},
+        {TypeKind::String, "toInt", 0, "CAST_INT"},
+        {TypeKind::String, "toInt", 1, "INT_PARSE_BASE"},
         {TypeKind::List, "length", 0, "LIST_LEN"},
         {TypeKind::List, "clone", 0, "LIST_CLONE"},
         {TypeKind::List, "get", 1, "LIST_GET"},
@@ -1941,7 +1951,12 @@ private:
             return value;
         }
         std::size_t out = temp_slot(ctx);
-        emit_op(ctx, (unary.op.kind == TokenKind::Bang || unary.op.kind == TokenKind::KeywordNot) ? "NOT" : "NEG", {slot(out), value});
+        const std::string opcode =
+            (unary.op.kind == TokenKind::Bang || unary.op.kind == TokenKind::KeywordNot ||
+             unary.op.kind == TokenKind::Tilde)
+                ? "NOT"
+                : "NEG";
+        emit_op(ctx, opcode, {slot(out), value});
         return slot(out);
     }
 
@@ -1983,6 +1998,11 @@ private:
             case TokenKind::LessEqual: opcode = "LTE"; break;
             case TokenKind::RightAngle: opcode = "GT"; break;
             case TokenKind::GreaterEqual: opcode = "GTE"; break;
+            case TokenKind::Amp: opcode = "AND"; break;
+            case TokenKind::Pipe: opcode = "OR"; break;
+            case TokenKind::Caret: opcode = "XOR"; break;
+            case TokenKind::ShiftLeft: opcode = "SHL"; break;
+            case TokenKind::ShiftRight: opcode = "SHR"; break;
             case TokenKind::AndAnd:
             case TokenKind::KeywordAnd:
                 opcode = "AND";
@@ -2209,6 +2229,11 @@ private:
         else if (op == TokenKind::StarEqual) opcode = "MUL";
         else if (op == TokenKind::SlashEqual) opcode = "DIV";
         else if (op == TokenKind::PercentEqual) opcode = "MOD";
+        else if (op == TokenKind::AmpEqual) opcode = "AND";
+        else if (op == TokenKind::PipeEqual) opcode = "OR";
+        else if (op == TokenKind::CaretEqual) opcode = "XOR";
+        else if (op == TokenKind::ShiftLeftEqual) opcode = "SHL";
+        else if (op == TokenKind::ShiftRightEqual) opcode = "SHR";
         emit_op(ctx, opcode, {slot(out), lhs, rhs});
         return slot(out);
     }

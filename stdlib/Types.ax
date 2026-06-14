@@ -1,49 +1,49 @@
 /**
- * Shared type interoperability helpers.
- *
- * Axiom currently has structs rather than classes. Structs can opt into the
- * common object surface with `extends Object`; primitive and collection types
- * expose the same conversion names through their type namespaces.
- */
+* Shared type interoperability helpers.
+*
+* Axiom currently has structs rather than classes. Structs can opt into the
+* common object surface with `extends Object`; primitive and collection types
+* expose the same conversion names through their type namespaces.
+*/
 
 module Types
 
 struct Object {
     /**
-     * Converts any Object-derived struct to its runtime string form.
-     *
-     * @returns String rendered object value
-     */
+    * Converts any Object-derived struct to its runtime string form.
+    *
+    * @returns String rendered object value
+    */
     @method
     fn toString(): String {
         ret bytecode("CAST_STRING", self)
     }
 
     /**
-     * Wraps this object as a single-item list.
-     *
-     * @returns List list containing this object
-     */
+    * Wraps this object as a single-item list.
+    *
+    * @returns List list containing this object
+    */
     @method
     fn toList(): List<Any> {
         ret [self]
     }
 
     /**
-     * Wraps this object in a predictable map shape.
-     *
-     * @returns Map map containing the object string and value
-     */
+    * Wraps this object in a predictable map shape.
+    *
+    * @returns Map map containing the object string and value
+    */
     @method
     fn toMap(): Map<String, Any> {
         ret map {"type": typeof(self), "value": self}
     }
 
     /**
-     * Object references are truthy by default.
-     *
-     * @returns Bool true
-     */
+    * Object references are truthy by default.
+    *
+    * @returns Bool true
+    */
     @method
     fn toBool(): Bool {
         ret true
@@ -126,3 +126,4 @@ export toList
 export toSet
 export toMap
 export typeName
+

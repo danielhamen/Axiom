@@ -109,6 +109,98 @@ CASES = [
         not_contains=["runtime error", "semantic error", "parse error", "emit error"],
     ),
     Case(
+        name="bitwise_and_base_conversion_runtime",
+        source="""
+            use <IO>
+
+            printLn(5 & 3)
+            printLn(5 | 2)
+            printLn(5 ^ 1)
+            printLn(~5)
+            printLn(3 << 4)
+            printLn(32 >> 2)
+            printLn(1 | 2 & 4)
+            printLn(bin(10))
+            printLn(oct(10))
+            printLn(hex(255))
+            printLn(hex(-42))
+            printLn(formatInt(35, 36))
+            printLn(parseInt("ff", 16))
+            printLn(parseInt("-0b1010", 2))
+            printLn((255).toBase(16))
+            printLn((255).toHex())
+            printLn((15).bitCount())
+            printLn((16).bitLength())
+            printLn("1010".toInt(2))
+            printLn("42".toInt())
+            let bits = 3
+            bits <<= 2
+            bits |= 2
+            bits ^= 6
+            bits >>= 1
+            bits &= 3
+            printLn(bits)
+        """,
+        contains=[
+            "1\n",
+            "7\n",
+            "4\n",
+            "-6\n",
+            "48\n",
+            "8\n",
+            "0b1010",
+            "0o12",
+            "0xff",
+            "-0x2a",
+            "z\n",
+            "255\n",
+            "-10\n",
+            "ff\n",
+            "5\n",
+            "10\n",
+            "42\n",
+            "0\n",
+        ],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error", "verify warning"],
+    ),
+    Case(
+        name="bitwise_and_base_conversion_bytecode",
+        args=["--bytecode"],
+        source="""
+            let a = 5 & 3
+            let b = 5 | 2
+            let c = 5 ^ 1
+            let d = ~5
+            let e = 3 << 4
+            let f = 32 >> 2
+            let binary = bin(10)
+            let parsed = parseInt("ff", 16)
+            let count = (15).bitCount()
+        """,
+        contains=[
+            "AND",
+            "OR",
+            "XOR",
+            "NOT",
+            "SHL",
+            "SHR",
+            "INT_BIN",
+            "INT_PARSE_BASE",
+            "INT_POPCOUNT",
+        ],
+        not_contains=["runtime error", "semantic error", "parse error", "emit error"],
+    ),
+    Case(
+        name="bitwise_type_diagnostic",
+        args=["--check"],
+        source="""
+            let bad = "text" & 3
+        """,
+        exit_code=1,
+        contains=["semantic error: Bitwise operator `&` requires Int operands, received String and Integer"],
+        not_contains=["parse error", "emit error"],
+    ),
+    Case(
         name="docstring_metadata",
         args=["--bytecode"],
         source="""

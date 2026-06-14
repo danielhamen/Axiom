@@ -37,9 +37,8 @@ namespace String {
     @lower
     fn toString(self: String): String ...
 
-    fn toInt(self: String): Int {
-        ret bytecode("CAST_INT", self)
-    }
+    @lower
+    fn toInt(self: String, base: Int = 10): Int ...
 
     fn toFloat(self: String): Float {
         ret bytecode("CAST_FLOAT", self)

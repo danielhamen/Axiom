@@ -21,14 +21,18 @@ enum class Precedence : int {
     NullCoalesce = 4,
     LogicalOr = 5,
     LogicalAnd = 6,
-    Equality = 7,
-    Comparison = 8,
-    Pipeline = 9,
-    Range = 10,
-    Term = 11,
-    Factor = 12,
-    Prefix = 13,
-    Postfix = 14,
+    BitwiseOr = 7,
+    BitwiseXor = 8,
+    BitwiseAnd = 9,
+    Equality = 10,
+    Comparison = 11,
+    Pipeline = 12,
+    Range = 13,
+    Shift = 14,
+    Term = 15,
+    Factor = 16,
+    Prefix = 17,
+    Postfix = 18,
 };
 
 int precedence(TokenKind kind) {
@@ -39,6 +43,11 @@ int precedence(TokenKind kind) {
         case TokenKind::StarEqual:
         case TokenKind::SlashEqual:
         case TokenKind::PercentEqual:
+        case TokenKind::AmpEqual:
+        case TokenKind::PipeEqual:
+        case TokenKind::CaretEqual:
+        case TokenKind::ShiftLeftEqual:
+        case TokenKind::ShiftRightEqual:
             return static_cast<int>(Precedence::Assignment);
         case TokenKind::Probabilistic:
             return static_cast<int>(Precedence::Probabilistic);
@@ -50,6 +59,12 @@ int precedence(TokenKind kind) {
         case TokenKind::AndAnd:
         case TokenKind::KeywordAnd:
             return static_cast<int>(Precedence::LogicalAnd);
+        case TokenKind::Pipe:
+            return static_cast<int>(Precedence::BitwiseOr);
+        case TokenKind::Caret:
+            return static_cast<int>(Precedence::BitwiseXor);
+        case TokenKind::Amp:
+            return static_cast<int>(Precedence::BitwiseAnd);
         case TokenKind::EqualEqual:
         case TokenKind::BangEqual:
             return static_cast<int>(Precedence::Equality);
@@ -67,6 +82,9 @@ int precedence(TokenKind kind) {
         case TokenKind::Range:
         case TokenKind::InclusiveRange:
             return static_cast<int>(Precedence::Range);
+        case TokenKind::ShiftLeft:
+        case TokenKind::ShiftRight:
+            return static_cast<int>(Precedence::Shift);
         case TokenKind::Plus:
         case TokenKind::Minus:
             return static_cast<int>(Precedence::Term);
@@ -85,7 +103,12 @@ bool is_assignment(TokenKind kind) {
            kind == TokenKind::MinusEqual ||
            kind == TokenKind::StarEqual ||
            kind == TokenKind::SlashEqual ||
-           kind == TokenKind::PercentEqual;
+           kind == TokenKind::PercentEqual ||
+           kind == TokenKind::AmpEqual ||
+           kind == TokenKind::PipeEqual ||
+           kind == TokenKind::CaretEqual ||
+           kind == TokenKind::ShiftLeftEqual ||
+           kind == TokenKind::ShiftRightEqual;
 }
 
 bool is_statement_boundary(TokenKind kind) {
@@ -1791,7 +1814,8 @@ private:
             node->range.end = node->value ? node->value->range.end : op.range.end;
             return node;
         }
-        if (match(TokenKind::Bang) || match(TokenKind::KeywordNot) || match(TokenKind::Minus) || match(TokenKind::Plus)) {
+        if (match(TokenKind::Bang) || match(TokenKind::KeywordNot) || match(TokenKind::Minus) ||
+            match(TokenKind::Plus) || match(TokenKind::Tilde)) {
             Token op = previous();
             auto node = std::make_unique<UnaryExpression>();
             node->range.start = op.range.start;

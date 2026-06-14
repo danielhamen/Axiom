@@ -40,6 +40,24 @@ IO.Out.printLn(text.length())
 
 See [Primitive Methods](primitive-methods.md) for the method catalog.
 
+### Integer Bases And Bits
+
+```axiom
+bin(value: Int) -> String
+oct(value: Int) -> String
+hex(value: Int) -> String
+formatInt(value: Int, base: Int) -> String
+parseInt(value: String, base: Int) -> Int
+
+value.toBase(base: Int) -> String
+value.toBinary() -> String
+value.toOctal() -> String
+value.toHex() -> String
+value.bitCount() -> Int
+value.bitLength() -> Int
+text.toInt(base: Int = 10) -> Int
+```
+
 ## IO
 
 `stdlib/IO.ax` exists so `use <IO>` resolves like a normal source module, but the actual functions are recognized by the semantic analyzer and bytecode emitter.
